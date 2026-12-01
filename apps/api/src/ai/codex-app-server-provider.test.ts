@@ -6,7 +6,52 @@ import { describe, expect, it, vi } from "vitest";
 import { buildDraftStrategyContext, buildDraftQuestionContext } from "./context";
 import { newsDomains } from "./player-news";
 import type { AiTool } from "./types";
-import { CodexAppServerProvider, attachCodexAppServerProcess, executeDynamicToolCall, parseAiDraftDecision, parseDraftQuestionAnswer, findCodexLaunchOnWindows, resolveCodexLaunch, toDynamicToolDefinitions, type CodexAppServerClient, type CodexTurnOptions } from "./codex-app-server-provider";
+import { CodexAppServerProvider, attachCodexAppServerProcess, executeDynamicToolCall, parseAiDraftDecision, parseDraftQuestionAnswer, findCodexLaunchOnWindows, resolveCodexLaunch, toDynamicToolDefinitions, getMcpIsolationConfig, type CodexAppServerClient, type CodexTurnOptions } from "./codex-app-server-provider";
+
+describe("MCP isolation", () => {
+  it("disables every configured server, including already disabled servers", async () => {
+    const client = new FakeCodexClient();
+    vi.spyOn(client, "request").mockResolvedValue({ config: { mcp_servers: { one: { enabled: true }, two: { enabled: false }, "a.b": { enabled: true }, "@acme/docs": { enabled: true }, "x:y": { enabled: true } } } });
+    expect(await getMcpIsolationConfig(client)).toEqual({ mcp_servers: {
+      one: { enabled: false }, two: { enabled: false }, "a.b": { enabled: false }, "@acme/docs": { enabled: false }, "x:y": { enabled: false },
+    } });
+    expect(client.request).toHaveBeenCalledWith("config/read", { includeLayers: false, cwd: process.cwd() });
+  });
+
+  it.each([{}, { config: {} }, { config: { mcp_servers: null } }, { config: { mcp_servers: { unsafe: {} } } },
+    { config: { mcp_servers: { "": { enabled: true } } } }])("fails closed for unreadable MCP configuration %j", async (result) => {
+    const client = new FakeCodexClient();
+    vi.spyOn(client, "request").mockResolvedValue(result);
+    const provider = new CodexAppServerProvider({ clientFactory: async () => client });
+    const context = buildDraftQuestionContext(createMockDraftState(), "Question");
+    await expect(provider.answerDraftQuestion(context)).rejects.toThrow("MCP servers are off");
+    expect(client.threadStartCalls).toBe(0);
+    expect(client.turnThreadIds).toEqual([]);
+    expect(client.closed).toBe(true);
+  });
+});
+
+describe("MCP isolation when config/read rejects", () => {
+  it.each(["Method not found", "invalid configuration: invalid transport in 'mcp_servers.bad'",
+    "invalid configuration: invalid type: string \"x\", expected f64\nin `mcp_servers.bad.startup_timeout_sec`"])("names the MCP check for %s", async (message) => {
+    const client = new FakeCodexClient();
+    vi.spyOn(client, "request").mockRejectedValue(new Error(message));
+    const provider = new CodexAppServerProvider({ clientFactory: async () => client });
+    const context = buildDraftQuestionContext(createMockDraftState(), "Question");
+    const error = await provider.answerDraftQuestion(context).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "codex_mcp_isolation_failed" });
+    expect(String((error as Error).message)).not.toContain("mcp_servers.bad");
+    expect(client.threadStartCalls).toBe(0);
+  });
+
+  it("keeps a config/read timeout a timeout", async () => {
+    const client = new FakeCodexClient();
+    vi.spyOn(client, "request").mockRejectedValue(new Error("Codex app-server request config/read timed out after 20000ms."));
+    const provider = new CodexAppServerProvider({ clientFactory: async () => client });
+    const error = await provider.answerDraftQuestion(buildDraftQuestionContext(createMockDraftState(), "Question")).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "codex_timeout" });
+  });
+});
 
 describe("Codex app-server executable resolution", () => {
   it("uses codex.exe for bare Windows launcher names", () => {
@@ -304,9 +349,11 @@ describe("Codex app-server executable resolution", () => {
       "features.unified_exec": false,
       "features.unified_exec_tty": false,
       web_search: "disabled",
+      mcp_servers: { fixture: { enabled: false } },
     });
     expect(research.threadStartParams[0]?.config).toEqual({
       ...disabledFeatures,
+      mcp_servers: { fixture: { enabled: false } },
       web_search: "live",
       "tools.web_search.allowed_domains": newsDomains,
     });
@@ -717,6 +764,7 @@ class FakeCodexClient implements CodexAppServerClient {
   }
 
   async request<T>(method: string, params: unknown): Promise<T> {
+    if (method === "config/read") return { config: { mcp_servers: { fixture: { enabled: true } } } } as T;
     if (method === "thread/start") {
       this.threadStartCalls += 1;
       this.threadStartParams.push(params as Record<string, unknown>);

@@ -26,7 +26,7 @@ jobs:
       - run: npm test
       - run: npm run verify:roster-feasibility
       - run: npm run build
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --omit=dev --audit-level=moderate
 
   browser:
     runs-on: ubuntu-latest

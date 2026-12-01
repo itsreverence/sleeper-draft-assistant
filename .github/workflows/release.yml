@@ -53,7 +53,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --omit=dev --audit-level=moderate
       - run: npm run desktop:make -- -- --publish never
         shell: bash
       - name: Record and stage release artifacts
