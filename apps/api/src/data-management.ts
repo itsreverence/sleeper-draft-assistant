@@ -60,8 +60,5 @@ function activeProviderSummary(settings: AppSettings) {
   if (settings.aiProvider === "claude-code") {
     return { id: settings.aiProvider, model: settings.claudeModel, timeoutMs: settings.claudeTimeoutMs };
   }
-  if (settings.aiProvider === "codex-app-server") {
-    return { id: settings.aiProvider, model: settings.codexModel, serviceTier: settings.codexServiceTier, timeoutMs: settings.codexTimeoutMs };
-  }
-  return { id: settings.aiProvider };
+  return { id: settings.aiProvider, model: settings.codexModel, serviceTier: settings.codexServiceTier, timeoutMs: settings.codexTimeoutMs };
 }

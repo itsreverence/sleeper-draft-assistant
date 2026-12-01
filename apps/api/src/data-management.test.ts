@@ -73,6 +73,18 @@ describe("local data management", () => {
     const serialized = JSON.stringify(report);
 
     expect(report.provider).toEqual({ id: "codex-app-server", model: "gpt-5.4", serviceTier: "fast", timeoutMs: 60000 });
+    const noopReport = buildRedactedSupportReport({
+      diagnostics: { ok: true, settings: { codexBinConfigured: true } },
+      database,
+      settings: { ...settings, aiProvider: "noop", codexTimeoutMs: 75000 },
+    });
+    expect(noopReport.provider).toEqual({ id: "noop", model: "gpt-5.4", serviceTier: "fast", timeoutMs: 75000 });
+    const claudeReport = buildRedactedSupportReport({
+      diagnostics: { ok: true, settings: { claudeBinConfigured: true } },
+      database,
+      settings: { ...settings, aiProvider: "claude-code", claudeModel: "opus", claudeTimeoutMs: 90000 },
+    });
+    expect(claudeReport.provider).toEqual({ id: "claude-code", model: "opus", timeoutMs: 90000 });
     expect(report.decisionHistory).toEqual([
       expect.objectContaining({
         trigger: "ai-question",
