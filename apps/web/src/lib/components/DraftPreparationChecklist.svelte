@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { isLiveAiProvider } from "@sleeper-draft-assistant/shared";
   import {
     draftPreparationHeading,
     remainingDraftPreparationSteps,
@@ -132,7 +133,7 @@
   const next = $derived(draftComplete ? null : remaining[0] ?? null);
   const assistantChecking = $derived(!providerStatus && !settingsError);
   const assistantNeedsAttention = $derived(
-    providerStatus?.id === "codex-app-server" && aiProviderAvailability(providerStatus) !== "available",
+    isLiveAiProvider(providerStatus?.id) && aiProviderAvailability(providerStatus) !== "available",
   );
   const heading = $derived(draftPreparationHeading({ draftComplete, assistantChecking, remaining: remaining.length }));
 
@@ -519,12 +520,12 @@
 {#snippet assistantBody()}
   <p class="purpose">
     {readiness.aiConfigured
-      ? "Draft strategy and follow-up questions will use your local Codex login."
-      : "Required for recommendations and draft questions. It runs on your local Codex CLI, which must be installed and signed in on this computer."}
+      ? `Draft strategy and follow-up questions will use your local ${providerStatus?.label ?? "Assistant"} login.`
+      : "Required for recommendations and draft questions. It runs on your local Codex or Claude Code CLI, which must be installed and signed in on this computer."}
   </p>
   {#if assistantNeedsAttention && providerStatus?.detail}
     <p class="callout callout-danger" role="alert"><Icon name="alert" size={15} />{providerStatus.detail}</p>
-  {:else if providerStatus?.id === "codex-app-server" && providerStatus.detail}
+  {:else if isLiveAiProvider(providerStatus?.id) && providerStatus?.detail}
     <p class="note">{providerStatus.detail}</p>
   {/if}
   {#if settingsError}
@@ -554,7 +555,7 @@
       providerStatus={null}
       isSaving={isSavingSettings}
       submitLabel="Save Assistant settings"
-      requireCodex={true}
+      requireProvider={true}
       primary={false}
       externalSubmitId={readiness.aiConfigured ? undefined : assistantFormId}
       onSave={onSaveSettings}

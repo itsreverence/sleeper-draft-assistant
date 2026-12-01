@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AiRequestProgress } from "../api";
   import { tick, type Snippet } from "svelte";
+  import { isLiveAiProvider } from "@sleeper-draft-assistant/shared";
   import { CANCEL_REQUEST_HELP, createAiConversation } from "../ai-conversation.svelte";
   import { errorCopy } from "../error-copy";
   import { followNewest } from "../thread-scroll";
@@ -70,7 +71,7 @@
   }
 
   const providerReady = $derived(
-    providerStatus?.id === "codex-app-server" && providerStatus.configured,
+    isLiveAiProvider(providerStatus?.id) && providerStatus?.configured === true,
   );
   const suggestedQuestions = $derived(buildSuggestedQuestions(draftState, recommendation, hasImportedRankings, showPlaceholderWarning));
   const contextSummary = $derived(buildAiPanelContextSummary(draftState, recommendation, hasImportedRankings, hasSeasonProjections, hasImportedAdp, showPlaceholderWarning));

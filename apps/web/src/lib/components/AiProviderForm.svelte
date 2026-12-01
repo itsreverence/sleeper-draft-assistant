@@ -1,8 +1,7 @@
 <script lang="ts">
+  import { DEFAULT_CLAUDE_MODEL, DEFAULT_CODEX_MODEL, isLiveAiProvider } from "@sleeper-draft-assistant/shared";
   import type { AiProviderStatus, AppSettings } from "../types";
   import { aiProviderAvailability } from "../types";
-
-  const defaultCodexModel = "gpt-5.6-terra";
 
   let {
     settings,
@@ -10,7 +9,7 @@
     isSaving,
     error = "",
     submitLabel = "Save Assistant settings",
-    requireCodex = false,
+    requireProvider = false,
     primary = true,
     externalSubmitId,
     onSave,
@@ -20,7 +19,7 @@
     isSaving: boolean;
     error?: string;
     submitLabel?: string;
-    requireCodex?: boolean;
+    requireProvider?: boolean;
     primary?: boolean;
     externalSubmitId?: string;
     onSave: (settings: AppSettings) => void;
@@ -28,22 +27,31 @@
 
   let aiProvider: AppSettings["aiProvider"] = $state("noop");
   let codexBin = $state("codex");
-  let codexModel = $state(defaultCodexModel);
+  let codexModel = $state(DEFAULT_CODEX_MODEL);
   let fastResponses = $state(true);
-  let webSearch = $state(true);
+  let codexWebSearch = $state(true);
   let codexTimeoutMs = $state(60000);
+  let claudeBin = $state("claude");
+  let claudeModel = $state(DEFAULT_CLAUDE_MODEL);
+  let claudeWebSearch = $state(true);
+  let claudeTimeoutMs = $state(60000);
 
   $effect(() => {
     if (!settings) {
       return;
     }
 
-    aiProvider = requireCodex ? "codex-app-server" : settings.aiProvider;
+    // A required Assistant keeps the configured local provider, or offers Codex first.
+    aiProvider = requireProvider && !isLiveAiProvider(settings.aiProvider) ? "codex-app-server" : settings.aiProvider;
     codexBin = settings.codexBin;
     codexModel = settings.codexModel;
     fastResponses = settings.codexServiceTier === "fast";
-    webSearch = settings.codexWebSearch;
+    codexWebSearch = settings.codexWebSearch;
     codexTimeoutMs = settings.codexTimeoutMs;
+    claudeBin = settings.claudeBin;
+    claudeModel = settings.claudeModel;
+    claudeWebSearch = settings.claudeWebSearch;
+    claudeTimeoutMs = settings.claudeTimeoutMs;
   });
 
   function submit(event: SubmitEvent) {
@@ -51,19 +59,29 @@
     onSave({
       aiProvider,
       codexBin: codexBin.trim() || "codex",
-      codexModel: codexModel.trim() || defaultCodexModel,
+      codexModel: codexModel.trim() || DEFAULT_CODEX_MODEL,
       codexServiceTier: fastResponses ? "fast" : "default",
-      codexWebSearch: webSearch,
+      codexWebSearch,
       codexTimeoutMs: Number(codexTimeoutMs),
-      claudeBin: settings?.claudeBin ?? "claude",
-      claudeModel: settings?.claudeModel ?? "sonnet",
-      claudeWebSearch: settings?.claudeWebSearch ?? true,
-      claudeTimeoutMs: settings?.claudeTimeoutMs ?? 60000,
+      claudeBin: claudeBin.trim() || "claude",
+      claudeModel: claudeModel.trim() || DEFAULT_CLAUDE_MODEL,
+      claudeWebSearch,
+      claudeTimeoutMs: Number(claudeTimeoutMs),
       automaticAiAudit: settings?.automaticAiAudit ?? "off",
       aiSetupAcknowledged: true,
     });
   }
 </script>
+
+{#snippet webSearchControl(checked: boolean, onchange: (checked: boolean) => void)}
+  <label class="fast-mode-control">
+    <input {checked} onchange={(event) => onchange(event.currentTarget.checked)} type="checkbox" aria-label="Web search" />
+    <span>
+      <strong>Web search</strong>
+      <small>Let the Assistant check recent player news when useful. May increase response time and usage. Saving a change starts fresh conversations.</small>
+    </span>
+  </label>
+{/snippet}
 
 <form class="provider-form" id={externalSubmitId} onsubmit={submit}>
   <!-- "Disabled" is already the status pill and the note under the select. -->
@@ -74,10 +92,11 @@
   <label class="field">
     <span>Provider</span>
     <select class="input" bind:value={aiProvider}>
-      {#if !requireCodex}
+      {#if !requireProvider}
         <option value="noop">Disable Assistant</option>
       {/if}
       <option value="codex-app-server">Codex (local)</option>
+      <option value="claude-code">Claude Code (local)</option>
     </select>
   </label>
 
@@ -90,7 +109,7 @@
       </label>
       <label class="field">
         <span>Model</span>
-        <input class="input" bind:value={codexModel} type="text" list="codex-model-options" placeholder={defaultCodexModel} />
+        <input class="input" bind:value={codexModel} type="text" list="codex-model-options" placeholder={DEFAULT_CODEX_MODEL} />
         <datalist id="codex-model-options">
           <option value="gpt-5.6-luna">Luna - efficient</option>
           <option value="gpt-5.6-terra">Terra - balanced</option>
@@ -110,13 +129,30 @@
         <small>About 1.5× faster. GPT-5.6 uses 2.5× ChatGPT credits while enabled.</small>
       </span>
     </label>
-    <label class="fast-mode-control">
-      <input bind:checked={webSearch} type="checkbox" aria-label="Web search" />
-      <span>
-        <strong>Web search</strong>
-        <small>Let the Assistant check recent player news when useful. May increase response time and usage. Saving a change starts fresh conversations.</small>
-      </span>
-    </label>
+    {@render webSearchControl(codexWebSearch, (checked) => (codexWebSearch = checked))}
+  {:else if aiProvider === "claude-code"}
+    <p class="form-note">The Assistant runs on your local Claude Code CLI. Install Claude Code and run <code>claude auth login</code> once on this computer. The app reuses a local Claude Code session for each draft or team until you close it.</p>
+    <div class="provider-fields">
+      <label class="field">
+        <span>Claude Code command or path</span>
+        <input class="input" bind:value={claudeBin} type="text" placeholder="claude" />
+      </label>
+      <label class="field">
+        <span>Model</span>
+        <input class="input" bind:value={claudeModel} type="text" list="claude-model-options" placeholder={DEFAULT_CLAUDE_MODEL} />
+        <datalist id="claude-model-options">
+          <option value="haiku">Haiku - fast</option>
+          <option value="sonnet">Sonnet - balanced</option>
+          <option value="opus">Opus - most capable</option>
+        </datalist>
+      </label>
+      <label class="field">
+        <span>Response timeout (ms)</span>
+        <input class="input" bind:value={claudeTimeoutMs} type="number" min="5000" max="300000" step="1000" />
+      </label>
+    </div>
+    <p class="form-note">Sonnet is the balanced default. Haiku answers fastest; Opus offers the most capability. Usage counts against your Claude plan.</p>
+    {@render webSearchControl(claudeWebSearch, (checked) => (claudeWebSearch = checked))}
   {:else}
     <p class="form-note">Assistant recommendations and questions are disabled.</p>
   {/if}

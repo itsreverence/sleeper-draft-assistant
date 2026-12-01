@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AdpImportSummary, AppSettings, RankingImportSummary, SeasonProjectionImportSummary } from "../types";
+import { isAssistantReady, type AdpImportSummary, type AiProviderStatus, type AppSettings, type RankingImportSummary, type SeasonProjectionImportSummary } from "../types";
 import DraftPreparationChecklist from "./DraftPreparationChecklist.svelte";
 
 const now = new Date("2026-08-20T12:00:00.000Z");
@@ -15,8 +15,9 @@ const projections = {
 const adp = { source: "fantasypros", market: "Sleeper", season: "2026", rowsParsed: 286, matched: 286, unmatched: [], ambiguous: [], includesRealTime: true, appliedAt: recent } as unknown as AdpImportSummary;
 const settings: AppSettings = {
   aiProvider: "codex-app-server", codexBin: "codex", codexModel: "gpt-5.6-terra", codexServiceTier: "fast", codexWebSearch: true,
-  codexTimeoutMs: 60000, automaticAiAudit: "off", aiSetupAcknowledged: true,
-} as AppSettings;
+  codexTimeoutMs: 60000, claudeBin: "claude", claudeModel: "sonnet", claudeWebSearch: true, claudeTimeoutMs: 60000,
+  automaticAiAudit: "off", aiSetupAcknowledged: true,
+};
 const assistantReady = { id: "codex-app-server", label: "Codex", configured: true, availability: "available" } as const;
 const assistantOff = { id: "noop", label: "None", configured: false, availability: "disabled", detail: "No external AI provider is configured." } as const;
 const assistantBroken = { id: "codex-app-server", label: "Codex", configured: false, availability: "unavailable", detail: "Codex could not start." } as const;
@@ -37,7 +38,7 @@ function props(overrides: Record<string, unknown> = {}) {
       rankingsStale: staleRankings,
       hasProjections: Boolean(base.seasonProjectionImportSummary && base.seasonProjectionImportSummary.matched > 0),
       hasAdp: Boolean(base.adpImportSummary && base.adpImportSummary.matched > 0),
-      aiConfigured: base.providerStatus?.availability === "available" && base.providerStatus.id === "codex-app-server",
+      aiConfigured: isAssistantReady(base.providerStatus as AiProviderStatus | null),
     },
     rankingImportError: "", seasonProjectionImportError: "", adpImportError: "",
     isImportingRankings: false, isClearingRankings: false,
@@ -231,6 +232,22 @@ describe("DraftPreparationChecklist", () => {
     await fireEvent.submit(form!);
 
     expect(onSaveSettings).toHaveBeenCalledWith(expect.objectContaining({ aiProvider: "codex-app-server", aiSetupAcknowledged: true }));
+  });
+
+  it("keeps a configured Claude Code Assistant when confirming and names it once ready", async () => {
+    const onSaveSettings = vi.fn();
+    const claudeSettings = { ...settings, aiProvider: "claude-code" as const };
+    const broken = { id: "claude-code", label: "Claude Code", configured: false, availability: "unavailable", detail: "Claude Code is not signed in." } as const;
+    const { container, unmount } = render(DraftPreparationChecklist, props({ ...ready, settings: claudeSettings, providerStatus: broken, onSaveSettings }));
+    expect(screen.getByRole("alert").textContent).toContain("Claude Code is not signed in.");
+    const confirm = screen.getByRole("button", { name: "Confirm Assistant settings" });
+    await fireEvent.submit(container.querySelector<HTMLFormElement>(`form#${confirm.getAttribute("form")}`)!);
+    expect(onSaveSettings).toHaveBeenCalledWith(expect.objectContaining({ aiProvider: "claude-code", aiSetupAcknowledged: true }));
+    unmount();
+
+    render(DraftPreparationChecklist, props({ ...ready, settings: claudeSettings, providerStatus: { id: "claude-code", label: "Claude Code", configured: true, availability: "available" } }));
+    await fireEvent.click(screen.getByRole("button", { name: /Assistant/ }));
+    expect(screen.getByText("Draft strategy and follow-up questions will use your local Claude Code login.")).toBeTruthy();
   });
 
   it("keeps every Assistant control behind Change settings first, with no second primary", async () => {
