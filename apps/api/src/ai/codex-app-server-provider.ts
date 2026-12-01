@@ -76,7 +76,8 @@ export async function getMcpIsolationConfig(client: CodexAppServerClient): Promi
     result = await client.request("config/read", { includeLayers: false, cwd: process.cwd() });
   } catch (error) {
     // An older CLI without config/read, or an invalid config.toml, rejects here.
-    if (toAiProviderUnavailableError(error).code === "codex_timeout") throw error;
+    // Only the client's own deadline is a timeout. Config errors can mention startup_timeout_sec.
+    if (error instanceof Error && error.message.startsWith("Codex app-server request config/read timed out")) throw error;
     throw isolationFailed(error);
   }
   const parsed = mcpConfigSchema.safeParse(result);

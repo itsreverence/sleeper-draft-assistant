@@ -32,7 +32,8 @@ describe("MCP isolation", () => {
 });
 
 describe("MCP isolation when config/read rejects", () => {
-  it.each(["Method not found", "invalid configuration: invalid transport in 'mcp_servers.bad'"])("names the MCP check for %s", async (message) => {
+  it.each(["Method not found", "invalid configuration: invalid transport in 'mcp_servers.bad'",
+    "invalid configuration: invalid type: string \"x\", expected f64\nin `mcp_servers.bad.startup_timeout_sec`"])("names the MCP check for %s", async (message) => {
     const client = new FakeCodexClient();
     vi.spyOn(client, "request").mockRejectedValue(new Error(message));
     const provider = new CodexAppServerProvider({ clientFactory: async () => client });
@@ -45,8 +46,10 @@ describe("MCP isolation when config/read rejects", () => {
 
   it("keeps a config/read timeout a timeout", async () => {
     const client = new FakeCodexClient();
-    vi.spyOn(client, "request").mockRejectedValue(new Error("Codex app-server request timed out"));
-    await expect(getMcpIsolationConfig(client)).rejects.toThrow("timed out");
+    vi.spyOn(client, "request").mockRejectedValue(new Error("Codex app-server request config/read timed out after 20000ms."));
+    const provider = new CodexAppServerProvider({ clientFactory: async () => client });
+    const error = await provider.answerDraftQuestion(buildDraftQuestionContext(createMockDraftState(), "Question")).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "codex_timeout" });
   });
 });
 
