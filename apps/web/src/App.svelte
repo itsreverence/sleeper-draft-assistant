@@ -500,14 +500,18 @@
     }
   }
 
+  function aiContextKey(settings: AppSettings | null): string | undefined {
+    return settings ? `${settings.aiProvider}:${activeAiWebSearch(settings)}` : undefined;
+  }
+
   async function saveSettings(settings: AppSettings): Promise<boolean> {
     const saveControl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     isSavingSettings = true;
     settingsError = "";
     try {
-      const priorWebSearch = appSettings ? activeAiWebSearch(appSettings) : undefined;
+      const priorContext = aiContextKey(appSettings);
       appSettings = await updateSettings(settings);
-      if (priorWebSearch !== activeAiWebSearch(appSettings)) {
+      if (priorContext !== aiContextKey(appSettings)) {
         strategySession.reset();
         draftQuestionRequest = null;
         teamQuestionRequest = null;
@@ -1837,8 +1841,8 @@
 
   const conversationalProviderStatus = $derived(conversationalAiProviderStatus(aiProviderStatus));
   const assistantProviderReady = $derived(isAssistantReady(aiProviderStatus));
-  // Changing the active provider's web search setting starts fresh draft and team context.
-  const activeWebSearch = $derived(appSettings ? activeAiWebSearch(appSettings) : undefined);
+  // Switching providers or toggling the active provider's web search starts fresh draft and team context.
+  const providerContextKey = $derived(aiContextKey(appSettings));
   const userTeam = $derived(getUserTeam(draftState));
   const picksUntilTurn = $derived(picksUntilUserTurn(draftState));
   const shouldRequestAiStrategy = $derived(
@@ -2053,7 +2057,7 @@
     }
     const target = {
       draftId: activeDraftIdentity,
-      contextKey: `${activeWebSearch}:${JSON.stringify(playerPreferences)}:${JSON.stringify(strategyInstructions)}`,
+      contextKey: `${providerContextKey}:${JSON.stringify(playerPreferences)}:${JSON.stringify(strategyInstructions)}`,
       revision: draftStateRevision(draftState),
       wanted: shouldRequestAiStrategy,
     };
@@ -2398,7 +2402,7 @@
               {hasImportedAdp}
               showPlaceholderWarning={draftValuesIncomplete}
               {draftState}
-              draftIdentity={`${activeDraftIdentity}:${activeWebSearch}`}
+              draftIdentity={`${activeDraftIdentity}:${providerContextKey}`}
               {recommendation}
               placeholder={roomMode === "waiting" ? "Ask about this draft…" : "Ask about this pick…"}
             >
@@ -2469,7 +2473,7 @@
           />
           <TeamAskPanel
             bind:this={teamAskPanel}
-            contextKey={String(activeWebSearch)}
+            contextKey={String(providerContextKey)}
             teamState={teamManagerState}
             selectedSeason={teamPayloadSeason || null}
             selectedWeek={teamPayloadWeek || null}

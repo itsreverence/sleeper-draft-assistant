@@ -67,6 +67,12 @@ it("runs draft strategy on Claude Code and requests fresh strategy when its web 
 
   await waitFor(() => expect(apiMock.fetchAiDraftStrategyRequest).toHaveBeenCalledTimes(2));
   expect(apiMock.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ aiProvider: "claude-code", claudeWebSearch: false, codexWebSearch: true }));
+
+  apiMock.aiStatus = createAiProviderStatusFixture({ id: "codex-app-server", label: "Codex", configured: true, availability: "available" });
+  await fireEvent.change(within(settingsDialog).getByLabelText("Provider"), { target: { value: "codex-app-server" } });
+  await fireEvent.click(within(settingsDialog).getByRole("button", { name: "Save settings" }));
+
+  await waitFor(() => expect(apiMock.fetchAiDraftStrategyRequest).toHaveBeenCalledTimes(3));
 });
 
 function strategy(payload: DraftPayload, approach: string): AiDraftStrategyPayload {
