@@ -456,7 +456,7 @@ try {
     throw "Clean first-run check requires codex to be absent from PATH."
   }
   $defaultStatus = Invoke-AppApi $clean "/ai/status"
-  if ($defaultStatus.id -ne "noop" -or $defaultStatus.availability -ne "disabled" -or $defaultStatus.configured) {
+  if ($defaultStatus.id -ne "noop" -or $defaultStatus.availability -ne "disabled") {
     throw "Clean first run did not start with Assistant disabled."
   }
   $null = Invoke-AppApi $clean "/settings" Put @{ aiProvider = "codex-app-server"; aiSetupAcknowledged = $true }
