@@ -101,7 +101,8 @@ export class ClaudeStreamProcess {
     proc.stderr.resume();
     proc.stdin.on("error", () => undefined);
     proc.once("error", (error) => this.fail(error));
-    proc.once("exit", (code, signal) => this.fail(new Error(`Claude Code exited (${signal ?? code ?? "unknown"}).`)));
+    // "close" follows the last stdout line, so a result written just before exit still lands.
+    proc.once("close", (code, signal) => this.fail(new Error(`Claude Code exited (${signal ?? code ?? "unknown"}).`)));
   }
 
   isClosed(): boolean { return this.failure !== null; }
@@ -503,6 +504,7 @@ function defaultClaudeSpawn(claudeBin: string): ClaudeSpawn {
   let launch: ClaudeLaunch | undefined;
   const env = { ...process.env };
   delete env.SLEEPER_AI_API_TOKEN;
+  delete env.VITE_SLEEPER_AI_API_TOKEN;
   return (args, cwd) => {
     launch ??= resolveClaudeLaunch(claudeBin);
     return spawn(launch.command, [...launch.args, ...args], { cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });

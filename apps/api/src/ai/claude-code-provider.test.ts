@@ -155,9 +155,10 @@ describe("Claude Code status", () => {
   it.skipIf(process.platform === "win32")("launches the configured executable without the app capability token", async () => {
     const directory = mkdtempSync(path.join(tmpdir(), "sda-claude-bin-"));
     const claudeBin = path.join(directory, "claude");
-    writeFileSync(claudeBin, `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ loggedIn: !process.env.SLEEPER_AI_API_TOKEN && process.argv.slice(2).join(" ") === "auth status" }));\n`);
+    writeFileSync(claudeBin, `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ loggedIn: !process.env.SLEEPER_AI_API_TOKEN && !process.env.VITE_SLEEPER_AI_API_TOKEN && process.argv.slice(2).join(" ") === "auth status" }));\n`);
     chmodSync(claudeBin, 0o700);
     vi.stubEnv("SLEEPER_AI_API_TOKEN", "private-capability-token");
+    vi.stubEnv("VITE_SLEEPER_AI_API_TOKEN", "private-capability-token");
     try {
       expect((await createProvider({ claudeBin }).checkStatus()).availability).toBe("available");
     } finally {
@@ -372,6 +373,21 @@ describe("Claude Code draft strategy", () => {
     expect(proc.killed).toBe(true);
     expect(existsSync(proc.flag("--mcp-config")!)).toBe(false);
     expect(provider.timingDiagnostics()).toEqual([expect.objectContaining({ kind: "draft_strategy" })]);
+  });
+
+  it("keeps a result written just before the process exits", async () => {
+    const state = createMockDraftState(0);
+    // Real pipes can report exit before the last stdout line is read.
+    const fake = fakeSpawn((proc) => {
+      proc.init();
+      proc.emit("exit", 0, null);
+      setImmediate(() => {
+        proc.emitEvent({ type: "result", subtype: "success", is_error: false, result: "Structured", structured_output: validDecision(state.currentPick) });
+        proc.exit(0);
+      });
+    });
+    const provider = createProvider({ webSearch: false, spawnClaude: fake.spawnClaude });
+    expect((await provider.strategizeDraft(buildDraftStrategyContext(state), draftTools(state))).decision.recommendedPlayerId).toBe("p-bijan");
   });
 
   it("falls back to JSON text and rejects an invalid structured decision", async () => {
