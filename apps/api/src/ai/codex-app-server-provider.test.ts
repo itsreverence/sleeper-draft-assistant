@@ -31,6 +31,25 @@ describe("MCP isolation", () => {
   });
 });
 
+describe("MCP isolation when config/read rejects", () => {
+  it.each(["Method not found", "invalid configuration: invalid transport in 'mcp_servers.bad'"])("names the MCP check for %s", async (message) => {
+    const client = new FakeCodexClient();
+    vi.spyOn(client, "request").mockRejectedValue(new Error(message));
+    const provider = new CodexAppServerProvider({ clientFactory: async () => client });
+    const context = buildDraftQuestionContext(createMockDraftState(), "Question");
+    const error = await provider.answerDraftQuestion(context).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "codex_mcp_isolation_failed" });
+    expect(String((error as Error).message)).not.toContain("mcp_servers.bad");
+    expect(client.threadStartCalls).toBe(0);
+  });
+
+  it("keeps a config/read timeout a timeout", async () => {
+    const client = new FakeCodexClient();
+    vi.spyOn(client, "request").mockRejectedValue(new Error("Codex app-server request timed out"));
+    await expect(getMcpIsolationConfig(client)).rejects.toThrow("timed out");
+  });
+});
+
 describe("Codex app-server executable resolution", () => {
   it("uses codex.exe for bare Windows launcher names", () => {
     const launch = {

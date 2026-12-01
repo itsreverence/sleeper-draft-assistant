@@ -66,14 +66,21 @@ const mcpConfigSchema = z.object({
 
 // A nested override, not dotted keys: Codex server names may contain dots.
 export async function getMcpIsolationConfig(client: CodexAppServerClient): Promise<{ mcp_servers: Record<string, { enabled: false }> }> {
-  const result = await client.request("config/read", { includeLayers: false, cwd: process.cwd() });
-  const parsed = mcpConfigSchema.safeParse(result);
-  if (!parsed.success) {
-    throw new AiProviderUnavailableError(
-      "codex_mcp_isolation_failed",
-      "Codex could not confirm that your MCP servers are off for the Assistant. Update the Codex CLI, check its MCP configuration, then retry.",
-    );
+  const isolationFailed = (cause?: unknown) => new AiProviderUnavailableError(
+    "codex_mcp_isolation_failed",
+    "Codex could not confirm that your MCP servers are off for the Assistant. Update the Codex CLI, check its MCP configuration, then retry.",
+    { cause },
+  );
+  let result: unknown;
+  try {
+    result = await client.request("config/read", { includeLayers: false, cwd: process.cwd() });
+  } catch (error) {
+    // An older CLI without config/read, or an invalid config.toml, rejects here.
+    if (toAiProviderUnavailableError(error).code === "codex_timeout") throw error;
+    throw isolationFailed(error);
   }
+  const parsed = mcpConfigSchema.safeParse(result);
+  if (!parsed.success) throw isolationFailed();
   return { mcp_servers: Object.fromEntries(Object.keys(parsed.data.config.mcp_servers).map((name) => [name, { enabled: false }])) };
 }
 
