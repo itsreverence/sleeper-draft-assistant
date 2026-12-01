@@ -55,6 +55,10 @@
       codexServiceTier: fastResponses ? "fast" : "default",
       codexWebSearch: webSearch,
       codexTimeoutMs: Number(codexTimeoutMs),
+      claudeBin: settings?.claudeBin ?? "claude",
+      claudeModel: settings?.claudeModel ?? "sonnet",
+      claudeWebSearch: settings?.claudeWebSearch ?? true,
+      claudeTimeoutMs: settings?.claudeTimeoutMs ?? 60000,
       automaticAiAudit: settings?.automaticAiAudit ?? "off",
       aiSetupAcknowledged: true,
     });

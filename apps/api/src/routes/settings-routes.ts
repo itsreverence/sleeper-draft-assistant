@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { ZodError } from "zod";
 
-import { CODEX_EXECUTABLE_REFERENCE_MESSAGE } from "@sleeper-draft-assistant/shared";
+import { CLAUDE_EXECUTABLE_REFERENCE_MESSAGE, CODEX_EXECUTABLE_REFERENCE_MESSAGE } from "@sleeper-draft-assistant/shared";
 
 import type { AiProviderManager } from "../ai/provider-factory";
 import type { SettingsStore } from "../settings-store";
@@ -28,8 +28,10 @@ export function registerSettingsRoutes(app: Hono, dependencies: SettingsRouteDep
       dependencies.aiProviderManager.get(settings);
       return c.json(settings);
     } catch (error) {
-      if (error instanceof ZodError && error.issues.some((issue) => issue.path[0] === "codexBin")) {
-        return c.json({ error: CODEX_EXECUTABLE_REFERENCE_MESSAGE }, 400);
+      if (error instanceof ZodError) {
+        const field = error.issues.find((issue) => issue.path[0] === "codexBin" || issue.path[0] === "claudeBin")?.path[0];
+        if (field === "codexBin") return c.json({ error: CODEX_EXECUTABLE_REFERENCE_MESSAGE }, 400);
+        if (field === "claudeBin") return c.json({ error: CLAUDE_EXECUTABLE_REFERENCE_MESSAGE }, 400);
       }
       return dependencies.handleRouteError(c, error);
     }

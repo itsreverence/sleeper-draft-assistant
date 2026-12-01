@@ -61,6 +61,41 @@ describe("composed API response redaction", () => {
     }
   });
 
+  it("redacts a configured Claude Code path from both diagnostic exports and resets Claude defaults", async () => {
+    const claudeBin = path.join(directory, privatePathSegment, "claude");
+    const json = { ...headers, "Content-Type": "application/json" };
+    const saved = await app.request("/settings", {
+      method: "PUT", headers: json,
+      body: JSON.stringify({ aiProvider: "claude-code", claudeBin, claudeModel: "opus", claudeWebSearch: false, claudeTimeoutMs: 90000 }),
+    });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ aiProvider: "claude-code", claudeBin });
+
+    for (const route of ["/diagnostics", "/data/support-report"]) {
+      const response = await app.request(route, { headers });
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      const parsed = JSON.parse(body);
+      expect((parsed.diagnostics ?? parsed).settings).toMatchObject({
+        aiProvider: "claude-code", claudeBinConfigured: true, claudeModel: "opus", claudeWebSearch: false, claudeTimeoutMs: 90000,
+      });
+      for (const privateValue of [capabilityToken, privatePathSegment, directory, claudeBin, codexBin]) {
+        expect(body).not.toContain(privateValue);
+      }
+      if (route === "/data/support-report") {
+        expect(parsed.provider).toEqual({ id: "claude-code", model: "opus", timeoutMs: 90000 });
+      }
+    }
+
+    const reset = await app.request("/data/reset", {
+      method: "POST", headers: json, body: JSON.stringify({ confirmation: "DELETE ALL LOCAL DATA" }),
+    });
+    expect(reset.status).toBe(200);
+    expect((await reset.json()).settings).toMatchObject({
+      aiProvider: "codex-app-server", claudeBin: "claude", claudeModel: "sonnet", claudeWebSearch: true, claudeTimeoutMs: 60000,
+    });
+  });
+
   it("copies only news categories, counts and elapsed time into diagnostics and support reports", async () => {
     const { createPlayerNewsTool } = await import("./ai/player-news");
     const { AiProviderManager } = await import("./ai/provider-factory");

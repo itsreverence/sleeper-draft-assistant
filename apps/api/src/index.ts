@@ -204,6 +204,10 @@ function redactSettings(settings: AppSettings) {
     codexServiceTier: settings.codexServiceTier,
     codexWebSearch: settings.codexWebSearch,
     codexTimeoutMs: settings.codexTimeoutMs,
+    claudeBinConfigured: settings.claudeBin.trim().length > 0,
+    claudeModel: settings.claudeModel,
+    claudeWebSearch: settings.claudeWebSearch,
+    claudeTimeoutMs: settings.claudeTimeoutMs,
   };
 }
 

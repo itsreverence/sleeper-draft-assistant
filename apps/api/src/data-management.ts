@@ -41,12 +41,7 @@ export function buildRedactedSupportReport(input: {
     supportReportVersion: 1,
     generatedAt: new Date().toISOString(),
     diagnostics: input.diagnostics,
-    provider: {
-      id: input.settings.aiProvider,
-      model: input.settings.codexModel,
-      serviceTier: input.settings.codexServiceTier,
-      timeoutMs: input.settings.codexTimeoutMs,
-    },
+    provider: activeProviderSummary(input.settings),
     decisionHistory: snapshots.map((snapshot) => ({
       createdAt: snapshot.createdAt,
       trigger: snapshot.trigger,
@@ -59,4 +54,14 @@ export function buildRedactedSupportReport(input: {
       riskCount: snapshot.context.risks.length,
     })),
   };
+}
+
+function activeProviderSummary(settings: AppSettings) {
+  if (settings.aiProvider === "claude-code") {
+    return { id: settings.aiProvider, model: settings.claudeModel, timeoutMs: settings.claudeTimeoutMs };
+  }
+  if (settings.aiProvider === "codex-app-server") {
+    return { id: settings.aiProvider, model: settings.codexModel, serviceTier: settings.codexServiceTier, timeoutMs: settings.codexTimeoutMs };
+  }
+  return { id: settings.aiProvider };
 }
