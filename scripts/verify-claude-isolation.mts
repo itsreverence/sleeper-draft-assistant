@@ -3,6 +3,7 @@
 // session entries to the Claude config directory. The control run uses a throwaway config directory.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -21,7 +22,7 @@ const configDirectory = process.env.CLAUDE_CONFIG_DIR ?? path.join(homedir(), ".
 const project = await mkdtemp(path.join(tmpdir(), "sda-claude-isolation-"));
 const controlConfig = await mkdtemp(path.join(tmpdir(), "sda-claude-control-"));
 const marker = (name: string) => path.join(project, `${name}-started`);
-const secret = `zebra-${Math.random().toString(36).slice(2, 8)}`;
+const secret = `zebra-${randomBytes(6).toString("hex")}`;
 type InitEvent = { tools: string[]; mcp_servers: Array<{ name: string; status: string }> };
 
 // A hostile project: a stdio MCP server, settings that enable it and allow Bash, and a hook.
