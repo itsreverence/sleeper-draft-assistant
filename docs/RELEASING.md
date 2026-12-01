@@ -40,9 +40,30 @@ The smoke does not assert reset coverage for ROS rankings, weekly projections, o
 
 The scripts require disposable hosted Windows runners. The installer script refuses to run without both `CI=true` and `RUNNER_OS=Windows`. A launch retries once if another process takes its reserved port. Renderer readiness means `#app` has content. It does not prove interactive UI flows.
 
-### Real Windows smoke
+### Live Codex and Sleeper smoke
 
-Run this smoke **before tagging**, using CI's pre-smoke `windows-candidate` artifact from a passing run of the exact commit to be tagged. That artifact contains the installer, portable executable, and `SHA256SUMS.txt`, and expires after 7 days. If it expires or the commit changes, run CI again and repeat this smoke.
+Before tagging any release, run a live check on a machine with a signed-in local Codex CLI (Linux or Windows):
+
+1. Run `npx tsx scripts/verify-codex-mcp.mts` to verify MCP server isolation against the installed Codex CLI.
+2. Fetch live Sleeper NFL state (`https://api.sleeper.app/v1/state/nfl`) and validate the current regular-season schedule with `SleeperClient`.
+3. Start the local API against a disposable data directory and random capability token, configure `codex-app-server`, and verify `/ai/status` reports `available`.
+4. Run a real Codex draft question, draft strategy call, and Team Manager question (including available-player search when changed), confirm diagnostics omit private paths and tokens, and confirm clean process shutdown.
+
+This check proves real Codex protocol behavior and live Sleeper compatibility on the tested host. It does not prove Windows installer behavior, Windows shell changes, or SmartScreen prompts.
+
+### Real Windows smoke (platform and high-risk releases)
+
+Routine releases that change only `packages/*`, `apps/api`, or `apps/web` do not require a manual Windows desktop pass when they leave the desktop shell, installer, storage layer, first-run UX, and Windows Codex launcher untouched. For those releases, Linux CI, browser CI, `windows-package-smoke`, and the live Codex and Sleeper smoke above are the release gate.
+
+Require a real Windows desktop smoke **before tagging** when a release includes any of these changes:
+
+- `apps/desktop` changes (Electron shell, window containment, CSP, packaging, NSIS installer, or code signing);
+- SQLite schema, persistence, clear, reset, or migration changes;
+- first-run connection or missing-Codex setup guidance changes (until Windows CI asserts them directly);
+- Windows Codex executable resolution, spawning, or process-tree shutdown changes;
+- minor or major version bumps (such as `0.2.0` or `1.0.0`).
+
+When a manual Windows smoke is required, use CI's pre-smoke `windows-candidate` artifact from a passing run of the exact commit to be tagged. That artifact contains the installer, portable executable, and `SHA256SUMS.txt`, and expires after 7 days. If it expires or the commit changes, run CI again and repeat the smoke.
 
 Find the run in GitHub Actions and confirm its full commit SHA. Open the Windows job's **Log candidate identity before executing smoke binaries** step. Copy its pre-smoke artifact ID and ZIP SHA-256 digest. Download that exact ID with the API, rather than selecting the artifact by name. Let `curl.exe` write the file itself. Shell redirection such as `> candidate.zip` corrupts the ZIP in Windows PowerShell 5.1, which re-encodes binary output as UTF-16 text. The same command works in PowerShell and Bash:
 
@@ -70,41 +91,16 @@ Get-Content windows-candidate/SHA256SUMS.txt | ForEach-Object {
 }
 ```
 
-A person must perform two separate checks in a real Windows desktop session,
-using this same verified candidate **before tagging**:
+Run the checks that match the release's risk in a real Windows desktop session using this same verified candidate **before tagging**:
 
-1. **Short clean-profile first run:** use Windows Sandbox, or a temporary local
-   Windows account. Map only the verified Setup into Sandbox, read-only, and check
-   its hash inside. Install and launch the candidate without copying an existing app
-   profile or setting up Codex. Confirm that `codex` is not on the path there.
-   Confirm the connection screen is usable and record what the app says when Codex
-   is not installed or signed in, including its setup or recovery guidance. Close
-   the app, then discard the Sandbox or delete the account. An upgrade launch in the
-   usual account does not satisfy this check; CI's clean-profile check does not
-   replace it.
-2. **Full interactive upgrade smoke:** in the usual Windows account, keep a
-   closed-app backup of the existing real-data profile, then install the candidate
-   over the installed version. Confirm the saved data remains usable. Connect to
-   live Sleeper and open the league or draft; import a user-owned FantasyPros file
-   through the native file picker; use the configured local Codex CLI to ask one
-   question and check the response and its loading/error presentation. Record
-   SmartScreen and unsigned-download behavior, including whether a warning
-   appeared.
+1. **Short clean-profile first run** (required for `apps/desktop`, installer, packaging, first-run guidance, or minor or major releases): use Windows Sandbox or a temporary local Windows account. Map only the verified Setup into Sandbox, read-only, and check its hash inside. Install and launch the candidate without copying an existing app profile or setting up Codex. Confirm that `codex` is not on the path there. Confirm the connection screen is usable and record what the app says when Codex is not installed or signed in, including its setup or recovery guidance. Close the app, then discard the Sandbox or delete the account.
+2. **Full interactive upgrade smoke** (required for `apps/desktop`, installer, storage or migration, Windows Codex launcher, or minor or major releases): in the usual Windows account, keep a closed-app backup of the existing real-data profile, then install the candidate over the installed version. Confirm the saved data remains usable. Connect to live Sleeper and open the league or draft; import a user-owned FantasyPros file through the native file picker; use the configured local Codex CLI to ask one question and check the response and its loading and error presentation. Record SmartScreen and unsigned-download behavior, including whether a warning appeared.
 
-When an agent such as the Codex desktop app assists, the person installs and
-launches the app from the Start menu and makes any app-data backup in File
-Explorer. During the 0.1.4 checks, a second app profile appeared under the Codex
-package folder (`%LOCALAPPDATA%\Packages\OpenAI.Codex_*\LocalCache\Roaming`), and
-a launch through Codex showed defaults that looked like data loss. The likely,
-unconfirmed cause is that programs the Codex desktop app launches have AppData
-redirected there, so they read a different profile from the real one.
+When an agent such as the Codex desktop app assists, the person installs and launches the app from the Start menu and makes any app-data backup in File Explorer. During the 0.1.4 checks, a second app profile appeared under the Codex package folder (`%LOCALAPPDATA%\Packages\OpenAI.Codex_*\LocalCache\Roaming`), and a launch through Codex showed defaults that looked like data loss. The likely, unconfirmed cause is that programs the Codex desktop app launches have AppData redirected there, so they read a different profile from the real one.
 
-Record the exact candidate commit and artifact identity, Windows version, account
-type (or Windows Sandbox), and outcomes for both steps. Do not claim Windows readiness based only on
-Linux packaging, CI, or the upgrade-profile interactive smoke. The separate human
-clean-profile first run remains required.
+When a manual Windows smoke runs, record the exact candidate commit and artifact identity, Windows version, account type (or Windows Sandbox), and outcomes for the steps performed. Do not claim manual Windows desktop sign-off based only on Linux packaging, CI, or the live Codex and Sleeper smoke. State plainly in release notes which checks ran.
 
-A maintainer may explicitly authorize a beta testing candidate before manual Windows sign-off so testers can download it. Such a candidate must remain a prerelease, pass the automated gates, and state in its release notes which manual checks are pending. This exception does not apply to stable releases.
+For a platform or high-risk release, a maintainer may explicitly authorize a beta testing candidate before manual Windows sign-off so testers can download it. Such a candidate must remain a prerelease, pass the automated gates, and state in its release notes which manual checks are pending. This exception does not apply to stable releases.
 
 ### Publish the verified commit
 
@@ -112,7 +108,7 @@ A maintainer may explicitly authorize a beta testing candidate before manual Win
 2. Scan the release commit and reachable history with Gitleaks or an equivalent dedicated scanner.
 3. Review screenshots and release notes for private information and third-party attribution (see the build inventory below).
 4. Confirm the package version is unused, then merge the release commit to `master`.
-5. Wait for CI on the exact commit to be tagged and complete the real Windows smoke above using its `windows-candidate` artifact.
+5. Wait for CI on the exact commit to be tagged, complete the live Codex and Sleeper smoke, and run the real Windows smoke above when the release hits a platform or high-risk trigger.
 6. Create and push the matching tag, such as `v0.1.0`, at that verified commit.
 7. Confirm the tag-triggered release workflow passes and publishes the installer, portable executable, ZIP, and `SHA256SUMS.txt`.
 
@@ -158,10 +154,10 @@ Use [WORKFLOW.md](WORKFLOW.md) for detailed scenarios and [INSTALLING.md](INSTAL
 
 Shared Linux verification and Windows distribution sign-off are separate. Use
 [the stable-readiness report](releases/stable-readiness.md) for current evidence
-and the remaining candidate checks. Ship stable only after a prerelease build passes
-Windows sign-off. Then change to the stable version, re-run the gates and the
-every-release smoke on that exact commit, and tag it. Older beta CI is not
-candidate evidence.
+and the remaining candidate checks. Ship the first stable release in a series
+only after a prerelease build passes Windows sign-off. Then change to the stable
+version, re-run the automated gates and required release checks on that exact
+commit, and tag it. Older beta CI is not candidate evidence.
 
 The first stable release may remain unsigned, as long as installation guidance
 and release notes disclose that fact and SmartScreen expectations. Signing is
@@ -172,7 +168,7 @@ follow-up work, not a substitute for the Windows distribution gate.
 State plainly:
 
 - release status (prerelease or stable) and breaking-change risk;
-- supported operating systems actually tested;
+- supported operating systems and verification checks actually run (including whether a manual Windows desktop pass ran);
 - that artifacts are unsigned and may trigger SmartScreen;
 - Sleeper-only support and tokenless read-only behavior;
 - requirement to supply your own rankings export;
