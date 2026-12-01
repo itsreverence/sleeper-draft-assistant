@@ -452,10 +452,29 @@ try {
   foreach ($category in $seededCategories) {
     if ($cleanInventory.$category -ne 0) { throw "Clean first run unexpectedly has data in $category." }
   }
+  if ($null -ne (Get-Command codex -ErrorAction SilentlyContinue)) {
+    throw "Clean first-run check requires codex to be absent from PATH."
+  }
+  $defaultStatus = Invoke-AppApi $clean "/ai/status"
+  if ($defaultStatus.id -ne "noop" -or $defaultStatus.availability -ne "disabled") {
+    throw "Clean first run did not start with Assistant disabled."
+  }
+  $null = Invoke-AppApi $clean "/settings" Put @{ aiProvider = "codex-app-server"; aiSetupAcknowledged = $true }
+  $missingCodex = Invoke-AppApi $clean "/ai/status"
+  if ($missingCodex.id -ne "codex-app-server" -or
+      $missingCodex.availability -ne "unavailable" -or
+      $missingCodex.detail -notlike "*Codex CLI was not found*") {
+    throw "Clean first run did not report safe missing-Codex recovery guidance."
+  }
+  foreach ($privateValue in @($profileRoot, $env:APPDATA, $env:USERPROFILE, $env:SLEEPER_AI_API_TOKEN)) {
+    if (-not [string]::IsNullOrWhiteSpace($privateValue) -and $missingCodex.detail.IndexOf($privateValue, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      throw "Clean first-run missing-Codex detail leaked a private path or token."
+    }
+  }
   Stop-SmokeApp $clean
   Uninstall-SmokeApp
   Remove-Item -LiteralPath $profileRoot -Recurse -Force
-  Write-Host "Clean candidate install and first-run renderer/API readiness passed on a fresh default profile."
+  Write-Host "Clean candidate install, renderer/API readiness, and missing-Codex recovery guidance passed on a fresh default profile."
 
   if ($previousInstaller) { Install-SmokeApp $previousInstaller } else { Install-SmokeApp $installer }
   $old = Start-SmokeApp $exe -PreviousRelease:([bool]$previousInstaller)
