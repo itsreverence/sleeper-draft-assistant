@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { toAiProviderUnavailableError } from "./provider-errors";
+import { claudeIsolationFailure, toAiProviderUnavailableError } from "./provider-errors";
 
 describe("AI provider error classification", () => {
   it("turns an app-server startup/configuration failure into safe guidance", () => {
@@ -28,5 +28,33 @@ describe("AI provider error classification", () => {
     expect(toAiProviderUnavailableError(new Error("Login required")).code).toBe("codex_auth_required");
     expect(toAiProviderUnavailableError(new Error("Model unavailable")).code).toBe("codex_model_unavailable");
     expect(toAiProviderUnavailableError(new Error("Request timed out")).code).toBe("codex_timeout");
+  });
+
+  it("gives Claude Code failures their own codes and recovery commands without raw CLI text", () => {
+    const privateText = "/home/private-user/.claude/settings.json sk-ant-private";
+    const cases: Array<[string, "startup" | "request", string]> = [
+      ["spawn /home/private-user/bin/claude ENOENT", "startup", "claude_not_found"],
+      ["Windows could not locate Claude Code. Configure its full path in Settings.", "startup", "claude_not_found"],
+      [`Not logged in · Please run /login ${privateText}`, "request", "claude_auth_required"],
+      [`Invalid API key · Please run /login ${privateText}`, "request", "claude_auth_required"],
+      [`There's an issue with the selected model (private-model). It may not exist or you may not have access to it. ${privateText}`, "request", "claude_model_unavailable"],
+      ["Claude Code timed out after 60000ms.", "request", "claude_timeout"],
+      [`exited (1) ${privateText}`, "startup", "claude_start_failed"],
+      [`exited (1) ${privateText}`, "request", "claude_request_failed"],
+    ];
+    for (const [message, phase, code] of cases) {
+      const error = toAiProviderUnavailableError(new Error(message), phase, "claude");
+      expect(error.code).toBe(code);
+      expect(error.publicMessage).toContain("Claude");
+      expect(error.publicMessage).not.toMatch(/private|sk-ant|settings\.json/);
+    }
+    expect(toAiProviderUnavailableError(new Error("Not logged in"), "request", "claude").publicMessage).toContain("claude auth login");
+    expect(toAiProviderUnavailableError(new Error("boom"), "startup", "claude").publicMessage).toContain("claude auth status");
+    expect(claudeIsolationFailure().code).toBe("claude_isolation_failed");
+  });
+
+  it("keeps Codex messages for Codex failures", () => {
+    expect(toAiProviderUnavailableError(new Error("Windows could not locate node.exe required by the npm Codex launcher."), "startup").code).toBe("codex_start_failed");
+    expect(toAiProviderUnavailableError(new Error("Not logged in")).publicMessage).toContain("codex login status");
   });
 });
