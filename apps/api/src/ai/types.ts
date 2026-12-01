@@ -33,6 +33,7 @@ export type AiConversationMessage = {
 };
 
 export type TeamAiContext = {
+  availablePlayerSearchEvidence?: TeamAvailablePlayerEvidence[];
   task: "team_question";
   question: string;
   conversationHistory: AiConversationMessage[];

@@ -8,6 +8,22 @@ afterEach(() => {
 });
 
 describe("Sleeper client resilience", () => {
+  it("shares concurrent player downloads and retries a rejected download", async () => {
+    vi.resetModules();
+    const { SleeperClient: FreshClient } = await import("./sleeper");
+    const client = new FreshClient("https://example.test");
+    const fetchMock = vi.fn().mockImplementationOnce(async () => new Response("", { status: 404 }))
+      .mockImplementation(async () => Response.json(fixture.players));
+    vi.stubGlobal("fetch", fetchMock);
+    const failed = await Promise.allSettled([client.getPlayers(), client.getPlayers()]);
+    expect(failed.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [first, second] = await Promise.all([client.getPlayers(), client.getPlayers()]);
+    expect(first).toEqual(fixture.players);
+    expect(second).toBe(first);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("retries temporary network failures", async () => {
     const fetchMock = vi.fn()
       .mockRejectedValueOnce(new TypeError("fetch failed"))

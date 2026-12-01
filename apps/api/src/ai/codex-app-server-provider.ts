@@ -1,3 +1,4 @@
+import { createTeamTools } from "./team-tools";
 import { AiRequestSupersededError } from "./types";
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -210,7 +211,7 @@ export class CodexAppServerProvider implements AiProvider {
       (reusedThread) => buildTeamManagerPrompt(
         reusedThread || !this.webSearch ? { ...context, conversationHistory: [] } : context,
       ),
-      [],
+      createTeamTools(context),
       [
         ...context.teamState.roster.starters.flatMap((slot) => slot.player ? [{ ...slot.player, playerId: slot.player.id }] : []),
         ...[...context.teamState.roster.bench, ...context.teamState.roster.injuredReserve, ...context.teamState.roster.taxi].map((player) => ({ ...player, playerId: player.id })),

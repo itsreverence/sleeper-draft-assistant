@@ -175,6 +175,14 @@ type CachedPlayers = {
 };
 
 let playerCache: CachedPlayers | null = null;
+let playerRequest: Promise<SleeperPlayerMap> | null = null;
+
+export type SleeperTeamRequestInputs = {
+  matchups?: Record<number, Promise<SleeperMatchup[]>>;
+  players?: Promise<SleeperPlayerMap>;
+  nflState?: Promise<SleeperNflState | null>;
+  leagueBundle?: Promise<{ league: SleeperLeague; rosters: SleeperRoster[]; users: SleeperUser[] }>;
+};
 
 export class SleeperApiError extends Error {
   constructor(
@@ -232,17 +240,17 @@ export class SleeperClient {
     return this.fetchJson<SleeperDraft[]>(`/league/${encodeURIComponent(leagueId)}/drafts`);
   }
 
-  async getTeamManagerState(leagueId: string, userRosterId?: string | null): Promise<TeamManagerState> {
+  async getTeamManagerState(leagueId: string, userRosterId?: string | null, inputs: SleeperTeamRequestInputs = {}): Promise<TeamManagerState> {
     const [leagueBundle, players, nflState] = await Promise.all([
-      this.getLeagueBundle(leagueId),
-      this.getPlayers(),
-      this.getNflState().catch(() => null),
+      inputs.leagueBundle ??= this.getLeagueBundle(leagueId),
+      inputs.players ??= this.getPlayers(),
+      inputs.nflState ??= this.getNflState().catch(() => null),
     ]);
     const seasonPhase = getSeasonPhase(nflState);
     const resolvedWeek = getActiveRegularSeasonWeek(nflState);
     const rosterFallbackWeek = resolvedWeek ?? (seasonPhase === "preseason" ? 1 : null);
     const matchups = rosterFallbackWeek && hasEmptyRosterData(leagueBundle.rosters)
-      ? await this.getLeagueMatchups(leagueId, rosterFallbackWeek).catch(() => [])
+      ? await ((inputs.matchups ??= {})[rosterFallbackWeek] ??= this.getLeagueMatchups(leagueId, rosterFallbackWeek)).catch(() => [])
       : [];
 
     return normalizeSleeperTeamManagerState({
@@ -256,17 +264,17 @@ export class SleeperClient {
     });
   }
 
-  async getAvailablePlayers(leagueId: string, limit?: number): Promise<Player[]> {
+  async getAvailablePlayers(leagueId: string, limit?: number, inputs: SleeperTeamRequestInputs = {}): Promise<Player[]> {
     const [leagueBundle, players, nflState] = await Promise.all([
-      this.getLeagueBundle(leagueId),
-      this.getPlayers(),
-      this.getNflState().catch(() => null),
+      inputs.leagueBundle ??= this.getLeagueBundle(leagueId),
+      inputs.players ??= this.getPlayers(),
+      inputs.nflState ??= this.getNflState().catch(() => null),
     ]);
     const seasonPhase = getSeasonPhase(nflState);
     const resolvedWeek = getActiveRegularSeasonWeek(nflState);
     const rosterFallbackWeek = resolvedWeek ?? (seasonPhase === "preseason" ? 1 : null);
     const matchups = rosterFallbackWeek && hasEmptyRosterData(leagueBundle.rosters)
-      ? await this.getLeagueMatchups(leagueId, rosterFallbackWeek).catch(() => [])
+      ? await ((inputs.matchups ??= {})[rosterFallbackWeek] ??= this.getLeagueMatchups(leagueId, rosterFallbackWeek)).catch(() => [])
       : [];
 
     return normalizeSleeperAvailablePlayers({
@@ -277,10 +285,10 @@ export class SleeperClient {
   }
 
 
-  async getTeamActivitySummary(leagueId: string, week?: number | null): Promise<TeamActivitySummary> {
+  async getTeamActivitySummary(leagueId: string, week?: number | null, inputs: SleeperTeamRequestInputs = {}): Promise<TeamActivitySummary> {
     const [players, nflState] = await Promise.all([
-      this.getPlayers(),
-      this.getNflState().catch(() => null),
+      inputs.players ??= this.getPlayers(),
+      inputs.nflState ??= this.getNflState().catch(() => null),
     ]);
     const seasonPhase = getSeasonPhase(nflState);
     const resolvedWeek = seasonPhase === "preseason" || seasonPhase === "postseason"
@@ -300,11 +308,11 @@ export class SleeperClient {
       week: resolvedWeek,
     });
   }
-  async getTeamWeekContext(leagueId: string, week?: number | null, userRosterId?: string | null): Promise<TeamWeekContext | null> {
+  async getTeamWeekContext(leagueId: string, week?: number | null, userRosterId?: string | null, inputs: SleeperTeamRequestInputs = {}): Promise<TeamWeekContext | null> {
     const [leagueBundle, players, nflState] = await Promise.all([
-      this.getLeagueBundle(leagueId),
-      this.getPlayers(),
-      this.getNflState().catch(() => null),
+      inputs.leagueBundle ??= this.getLeagueBundle(leagueId),
+      inputs.players ??= this.getPlayers(),
+      inputs.nflState ??= this.getNflState().catch(() => null),
     ]);
     const seasonPhase = getSeasonPhase(nflState);
     if (seasonPhase === "preseason" || seasonPhase === "postseason") {
@@ -315,7 +323,7 @@ export class SleeperClient {
       return null;
     }
 
-    const matchups = await this.getLeagueMatchups(leagueId, resolvedWeek);
+    const matchups = await ((inputs.matchups ??= {})[resolvedWeek] ??= this.getLeagueMatchups(leagueId, resolvedWeek));
     return normalizeSleeperTeamWeekContext({
       league: leagueBundle.league,
       rosters: leagueBundle.rosters,
@@ -404,12 +412,14 @@ export class SleeperClient {
       return playerCache.players;
     }
 
-    const players = await this.fetchJson<SleeperPlayerMap>("/players/nfl");
-    playerCache = {
-      loadedAt: Date.now(),
-      players,
-    };
-    return players;
+    if (!playerRequest) {
+      playerRequest = this.fetchJson<SleeperPlayerMap>("/players/nfl")
+        .then((players) => {
+          playerCache = { loadedAt: Date.now(), players };
+          return players;
+        }).finally(() => { playerRequest = null; });
+    }
+    return playerRequest;
   }
 
   private async getLeagueBundle(leagueId: string) {
