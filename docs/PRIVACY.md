@@ -8,12 +8,15 @@ The application may contact:
 
 - Sleeper's public, tokenless API for users, leagues, rosters, drafts, picks, players, and NFL state;
 - a locally installed Codex app-server when that provider is selected;
-- public NFL.com and ESPN news through Codex hosted web search when the AI requests a player-news lookup;
+- a locally installed Claude Code CLI when that provider is selected;
+- public NFL.com and ESPN news through Codex hosted web search or Claude Code WebSearch when the AI requests a player-news lookup;
 - external websites when the user follows an allowlisted link.
 
 The default no-provider mode makes no external AI request and does not show local pick recommendations. FantasyPros files are selected and imported by the user; the app does not download rankings or redistribute their contents. When Codex strategy is enabled, the local app-server receives a compact draft packet and may query an immutable in-memory available-player snapshot through the app's read-only search tool.
 
 Player-news lookups send a separate Codex context containing only public player identity, topic, and time. They do not receive league identifiers, roster history, imported values, or the original user question. Hosted searches are handled by OpenAI and may retrieve external public pages. This can add latency and account usage. Source links and summaries may appear in chat and persisted draft decisions; no separate news database is created. Read-only sandboxing does not itself disable hosted search: ordinary threads explicitly disable it and isolated research threads enable it. Strategy, question and research threads disable all user-configured MCP servers through per-thread overrides. If the effective MCP configuration cannot be read and validated, the request stops before thread creation. Your Codex configuration and credentials are unchanged. Retrieved content remains untrusted.
+
+With Claude Code, the same compact packets reach the local `claude` CLI over stdin, and its prompts and model requests go to Anthropic under the user's Claude account. The app's read-only tools are served to it from a loopback-only MCP server protected by a bearer token generated for each Claude Code session and kept in an owner-only temporary file. Each run loads no user or project settings, hooks, `CLAUDE.md` files, or MCP servers, saves no session transcript, and stops before the model acts if Claude Code reports any other tool or server. News lookups run in a separate Claude Code process with only WebSearch and the same public-only prompt. Searches are handled by Anthropic. Your Claude Code configuration and credentials are unchanged.
 
 Web search defaults on and can be disabled in Assistant settings. Saving a change closes active provider/research sessions and resets chat context. Disabling it prevents further news lookups but does not delete sources already saved in draft decision history or erase data held by external providers.
 
@@ -34,7 +37,7 @@ POSIX directories/files are created with owner-only `0700`/`0600` permissions. W
 
 ## Authentication material
 
-The supported Codex app-server provider relies on the user's separate local Codex installation and login. Sleeper Draft Assistant does not persist Codex credentials itself. On first launch after upgrading from a development build that offered the removed direct-backend experiment, the app resets that provider setting to deterministic mode and deletes its obsolete local token file.
+The supported Codex app-server and Claude Code providers rely on the user's separate local installation and login. Sleeper Draft Assistant does not persist Codex or Claude credentials itself. The Claude Code status check reads only whether the CLI is signed in; it does not store or display the account details the CLI reports. On first launch after upgrading from a development build that offered the removed direct-backend experiment, the app resets that provider setting to deterministic mode and deletes its obsolete local token file.
 
 The local API capability token is generated for each launch and kept in process memory plus renderer session storage so a renderer reload can recover. It is not written to local storage or SQLite and is not intended to persist across application sessions.
 

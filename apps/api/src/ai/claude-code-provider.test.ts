@@ -1,6 +1,6 @@
 import { type ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import readline from "node:readline";
@@ -162,6 +162,7 @@ describe("Claude Code status", () => {
       expect((await createProvider({ claudeBin }).checkStatus()).availability).toBe("available");
     } finally {
       vi.unstubAllEnvs();
+      rmSync(directory, { recursive: true, force: true });
     }
   });
 });
