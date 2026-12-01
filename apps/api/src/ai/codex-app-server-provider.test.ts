@@ -6,7 +6,28 @@ import { describe, expect, it, vi } from "vitest";
 import { buildDraftStrategyContext, buildDraftQuestionContext } from "./context";
 import { newsDomains } from "./player-news";
 import type { AiTool } from "./types";
-import { CodexAppServerProvider, attachCodexAppServerProcess, executeDynamicToolCall, parseAiDraftDecision, parseDraftQuestionAnswer, findCodexLaunchOnWindows, resolveCodexLaunch, toDynamicToolDefinitions, type CodexAppServerClient, type CodexTurnOptions } from "./codex-app-server-provider";
+import { CodexAppServerProvider, attachCodexAppServerProcess, executeDynamicToolCall, parseAiDraftDecision, parseDraftQuestionAnswer, findCodexLaunchOnWindows, resolveCodexLaunch, toDynamicToolDefinitions, getMcpIsolationConfig, type CodexAppServerClient, type CodexTurnOptions } from "./codex-app-server-provider";
+
+describe("MCP isolation", () => {
+  it("disables every configured server, including already disabled servers", async () => {
+    const client = new FakeCodexClient();
+    vi.spyOn(client, "request").mockResolvedValue({ config: { mcp_servers: { one: { enabled: true }, two: { enabled: false } } } });
+    expect(await getMcpIsolationConfig(client)).toEqual({ "mcp_servers.one.enabled": false, "mcp_servers.two.enabled": false });
+    expect(client.request).toHaveBeenCalledWith("config/read", { includeLayers: false, cwd: process.cwd() });
+  });
+
+  it.each([{}, { config: {} }, { config: { mcp_servers: null } }, { config: { mcp_servers: { unsafe: {} } } },
+    { config: { mcp_servers: { "ambiguous.name": { enabled: true } } } }])("fails closed for unreadable MCP configuration %j", async (result) => {
+    const client = new FakeCodexClient();
+    vi.spyOn(client, "request").mockResolvedValue(result);
+    const provider = new CodexAppServerProvider({ clientFactory: async () => client });
+    const context = buildDraftQuestionContext(createMockDraftState(), "Question");
+    await expect(provider.answerDraftQuestion(context)).rejects.toThrow();
+    expect(client.threadStartCalls).toBe(0);
+    expect(client.turnThreadIds).toEqual([]);
+    expect(client.closed).toBe(true);
+  });
+});
 
 describe("Codex app-server executable resolution", () => {
   it("uses codex.exe for bare Windows launcher names", () => {
@@ -304,9 +325,11 @@ describe("Codex app-server executable resolution", () => {
       "features.unified_exec": false,
       "features.unified_exec_tty": false,
       web_search: "disabled",
+      "mcp_servers.fixture.enabled": false,
     });
     expect(research.threadStartParams[0]?.config).toEqual({
       ...disabledFeatures,
+      "mcp_servers.fixture.enabled": false,
       web_search: "live",
       "tools.web_search.allowed_domains": newsDomains,
     });
@@ -717,6 +740,7 @@ class FakeCodexClient implements CodexAppServerClient {
   }
 
   async request<T>(method: string, params: unknown): Promise<T> {
+    if (method === "config/read") return { config: { mcp_servers: { fixture: { enabled: true } } } } as T;
     if (method === "thread/start") {
       this.threadStartCalls += 1;
       this.threadStartParams.push(params as Record<string, unknown>);
