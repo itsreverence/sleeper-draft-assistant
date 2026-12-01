@@ -1,3 +1,5 @@
+import { buildTeamAiContext } from "./team-context";
+import { normalizeSleeperTeamManagerState } from "../sleeper";
 import { spawn } from "node:child_process";
 
 import { createMockDraftState } from "@sleeper-draft-assistant/engine";
@@ -288,6 +290,54 @@ describe("Codex app-server executable resolution", () => {
     });
     expect(provider.status().detail).not.toContain("private-user");
     expect(provider.status().detail).not.toContain("config.toml");
+  });
+
+  it("exposes Team Manager player search through the app-server tool boundary", async () => {
+    const client = new FakeCodexClient();
+    const state = normalizeSleeperTeamManagerState({
+      league: { league_id: "fixture", roster_positions: ["RB"], season: "2026" },
+      rosters: [{ roster_id: 1, players: [] }], users: [], players: {},
+    });
+    const context = buildTeamAiContext(state, "Find a free agent");
+    client.runTurn = async (_thread, _prompt, tools: AiTool[] = []) => {
+      const search = tools.find((tool) => tool.definition.name === "search_available_players")!;
+      expect(search).toBeDefined();
+      expect(await search.execute({ name: "missing" })).toEqual({ totalMatches: 0, players: [] });
+      const invalid = await executeDynamicToolCall(new Map([[search.definition.name, search]]), search.definition.name, { name: " " });
+      expect(invalid.success).toBe(false);
+      expect(invalid.contentItems[0]?.text).toContain("rejected those arguments");
+      return "No matching free agent in the snapshot.";
+    };
+    const provider = new CodexAppServerProvider({ clientFactory: async () => client, webSearch: false });
+    expect((await provider.answerTeamQuestion(context)).answer).toContain("No matching free agent");
+    provider.close();
+  });
+
+  it("checks news for a free agent found only through Team Manager search", async () => {
+    const main = new FakeCodexClient();
+    const research = new FakeCodexClient();
+    const state = normalizeSleeperTeamManagerState({
+      league: { league_id: "fixture", roster_positions: ["RB"], season: "2026" },
+      rosters: [{ roster_id: 1, players: [] }], users: [], players: {},
+    });
+    const context = buildTeamAiContext(state, "Is this free agent healthy?");
+    const searchOnly = { schedule: null, byeWeek: null, playerId: "search-only", name: "Deep Reserve", team: "BUF", position: "RB" as const,
+      weeklyProjectedPoints: null, weeklyProjectionWeek: null, restOfSeasonRank: null, restOfSeasonBestRank: null, restOfSeasonWorstRank: null,
+      draftEcrFallbackRank: null, draftEcrFallbackPositionRank: null, riskTags: [], sleeperStatus: null };
+    context.availablePlayerSearchEvidence = [searchOnly];
+    expect(context.availablePlayerEvidence.map((player) => player.playerId)).not.toContain("search-only");
+    main.runTurn = async (_thread, _prompt, tools: AiTool[] = []) => {
+      const news = tools.find((tool) => tool.definition.name === "check_player_news")!;
+      expect(await news.execute({ playerId: "search-only", topic: "injury" })).toMatchObject({ status: "available" });
+      return "Checked.";
+    };
+    research.runTurn = async (_thread, prompt) => {
+      expect(prompt).toContain("Deep Reserve");
+      return JSON.stringify({ summary: "Status uncertain.", sources: [{ title: "Report", url: "https://www.nfl.com/news/report", reportedAt: new Date().toISOString().slice(0, 10) }] });
+    };
+    const provider = new CodexAppServerProvider({ clientFactory: vi.fn().mockResolvedValueOnce(main).mockResolvedValueOnce(research) });
+    await provider.answerTeamQuestion(context);
+    provider.close();
   });
 
   it("lets the model request isolated news without exposing private context to the research thread", async () => {

@@ -1,12 +1,45 @@
 import type { Player, TeamActivitySummary, TeamDataReadiness, TeamManagerState, TeamWeekContext } from "@sleeper-draft-assistant/shared";
 import { describe, expect, it } from "vitest";
 
+import { createTeamTools } from "./team-tools";
 import { buildTeamAiContext } from "./team-context";
 import { buildTeamManagerInstructions, buildTeamManagerPrompt } from "./prompt";
 import { NoopAiProvider } from "./noop-provider";
 import { normalizeSleeperAvailablePlayers } from "../sleeper";
 
 describe("team AI context", () => {
+  it("orders capped positional coverage by weekly points, ROS, draft ECR, then name", () => {
+    const candidates = Array.from({ length: 15 }, (_, index) => player(`rb-${index}`, `Alpha ${index}`, "DET", "RB"));
+    const weekly = { ...player("weekly", "Zulu weekly", "DET", "RB"), weeklyProjectedPoints: 10 };
+    const ros = { ...player("ros", "Zulu ROS", "DET", "RB"), rosRank: 2 };
+    const draft = { ...player("draft", "Zulu draft", "DET", "RB"), importedSource: "FantasyPros draft ECR fallback", importedRank: 3 };
+    const context = buildTeamAiContext(createTeamState(), "Waivers?", [], null, [...candidates, draft, ros, weekly]);
+    expect(context.availablePlayerGroups.positionCoverage.RB).toHaveLength(12);
+    expect(context.availablePlayerGroups.positionCoverage.RB.slice(0, 3)).toEqual(["weekly", "ros", "draft"]);
+  });
+
+  it("searches the full available snapshot by name and position with a bounded result", async () => {
+    const candidates = Array.from({ length: 40 }, (_, index) => player(`rb-${index}`, `Runner ${index}`, "DET", "RB"));
+    const rostered = player("rostered", "Rostered Runner", "DET", "RB");
+    const available = normalizeSleeperAvailablePlayers({
+      players: Object.fromEntries([...candidates, rostered].map((p) => [p.id, {
+        player_id: p.id, full_name: p.name, team: p.team, sport: "nfl", position: p.position,
+      }])), rosters: [{ roster_id: 1, players: [rostered.id] }],
+    });
+    const context = buildTeamAiContext(createTeamState(), "Search", [], null, [...available, player("qb", "Runner QB", "DET", "QB")]);
+    const tool = createTeamTools(context)[0]!;
+    expect(context.availablePlayerEvidence.some((p) => p.playerId === "rb-39")).toBe(false);
+    expect(await tool.execute({ name: "runner 39" })).toMatchObject({ players: [{ playerId: "rb-39" }] });
+    expect(await tool.execute({ name: "Runner", position: "QB" })).toMatchObject({ totalMatches: 1, players: [{ playerId: "qb" }] });
+    const capped = await tool.execute({ name: "runner" });
+    expect(capped).toMatchObject({ totalMatches: 41 });
+    expect((capped as { players: unknown[] }).players).toHaveLength(10);
+    expect(await tool.execute({ name: "rostered" })).toEqual({ totalMatches: 0, players: [] });
+    for (const invalid of [{}, { name: " " }, { name: "Runner", position: "OL" }, { name: "Runner", limit: 11 }]) {
+      await expect(tool.execute(invalid)).rejects.toThrow("Invalid available-player search.");
+    }
+  });
+
   it("supplies selected-week bye facts and the zero-point starter rule for roster and waiver candidates", () => {
     const state = createTeamState();
     const byePlayer = { ...player("bye", "Synthetic Bye", "BUF", "QB"), byeWeek: 8,
@@ -179,6 +212,11 @@ describe("team AI context", () => {
     expect(prompt.indexOf("Team brief contract JSON:")).toBeLessThan(prompt.indexOf("Full team context JSON:"));
     expect(prompt).toContain("No local lineup, waiver, drop, or roster-priority recommendation");
     expect(prompt).toContain("availablePlayerEvidence");
+    expect(prompt.split(JSON.stringify(context.teamBrief))).toHaveLength(2);
+    const fullContext = JSON.parse(prompt.split("Full team context JSON:\n")[1]!);
+    expect(fullContext).not.toHaveProperty("teamBrief");
+    expect(fullContext).not.toHaveProperty("availablePlayerSearchEvidence");
+    expect(prompt).toContain("search_available_players");
     expect(prompt).not.toContain("teamBrief.lineupDecisions");
     expect(buildTeamManagerInstructions()).toContain("Reason independently");
     expect(buildTeamManagerInstructions()).toContain("newsUpdatedAt");

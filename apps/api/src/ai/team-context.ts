@@ -26,6 +26,7 @@ export function buildTeamAiContext(
     dataReadiness,
     weekContext,
     activitySummary: resolvedActivitySummary,
+    availablePlayerSearchEvidence: uniquePlayers(availablePlayers).map(toAvailablePlayerEvidence),
     availablePlayerEvidence: evidence,
     availablePlayerGroups: groups,
   };
@@ -102,7 +103,7 @@ function buildTeamBrief(
           ? "ROS ECR is absent. Use draft ECR fallback only as provisional season-value evidence and identify it as a fallback when long-term value matters."
           : "Current season-value rankings are incomplete or absent; say so when long-term value matters.",
       "Use weekContext only for the selected Sleeper week's matchup, lineup, and score state; do not treat it as projections.",
-      "For add/drop questions, verify that an add appears in availablePlayerEvidence and that a drop appears on the user's roster.",
+      "For add/drop questions, verify that an add appears in availablePlayerEvidence or search_available_players results and that a drop appears on the user's roster.",
       "A player on bye in the selected week scores zero and must not be recommended as a starter for that week. Unknown bye status is not evidence that a player plays. Use season byeWeek for upcoming bye planning.",
       "For lineup questions, verify slot eligibility from teamState before recommending a change.",
       "Qualify confidence using dataReadinessFacts and dataWarnings.",
@@ -135,7 +136,12 @@ function buildAvailablePlayerEvidence(players: Player[]): {
     position,
     eligible
       .filter((player) => player.position === position)
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort((a, b) =>
+        (b.weeklyProjectedPoints ?? -Infinity) - (a.weeklyProjectedPoints ?? -Infinity)
+        || (a.rosRank ?? Infinity) - (b.rosRank ?? Infinity)
+        || (isDraftEcrFallbackPlayer(a) ? a.importedRank ?? Infinity : Infinity)
+          - (isDraftEcrFallbackPlayer(b) ? b.importedRank ?? Infinity : Infinity)
+        || a.name.localeCompare(b.name))
       .slice(0, 12)
       .map((player) => player.id),
   ])) as Record<Position, string[]>;

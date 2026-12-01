@@ -99,6 +99,7 @@ export function buildTeamManagerInstructions(): string {
 }
 
 export function buildTeamManagerPrompt(context: TeamAiContext): string {
+  const { teamBrief, availablePlayerSearchEvidence: _searchEvidence, ...promptContext } = context;
   return [
     `User question: ${context.question}`,
     "",
@@ -116,12 +117,13 @@ export function buildTeamManagerPrompt(context: TeamAiContext): string {
     "- Treat sleeperStatus as current upstream metadata, keep uncertainty explicit, and never turn newsUpdatedAt into an unsupported news claim.",
     "- For bench-depth questions, use position counts, flex demand, and benchPlayers.",
     "- Use conversationHistory only to resolve follow-ups; current team context is the source of truth.",
+    "- Use search_available_players for a named free agent missing from the included evidence; it searches only this league availability snapshot and returns raw evidence, not recommendations.",
     "- Never describe the order of availablePlayerEvidence or any one evidence group as the app's recommendation.",
     "",
     "Team brief contract JSON:",
-    JSON.stringify(context.teamBrief, null, 2),
+    JSON.stringify(teamBrief),
     "",
     "Full team context JSON:",
-    JSON.stringify(context, null, 2),
+    JSON.stringify(promptContext),
   ].join("\n");
 }

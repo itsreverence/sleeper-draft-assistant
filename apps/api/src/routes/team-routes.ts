@@ -40,7 +40,7 @@ import {
 } from "../ros-rankings-import";
 import type { SettingsStore } from "../settings-store";
 import type { LocalDataResetCoordinator } from "../local-data-reset";
-import type { SleeperClient } from "../sleeper";
+import type { SleeperClient, SleeperTeamRequestInputs } from "../sleeper";
 import {
   applyWeeklyProjectionsToPlayers,
   applyWeeklyProjectionsToTeamState,
@@ -94,10 +94,11 @@ export function registerTeamRoutes(app: Hono, dependencies: TeamRouteDependencie
     try {
       const leagueId = c.req.param("leagueId");
       const userRosterId = getUserRosterId(c);
+      const inputs: SleeperTeamRequestInputs = {};
       const [state, weekContext, activitySummary] = await Promise.all([
-        sleeperClient.getTeamManagerState(leagueId, userRosterId),
-        sleeperClient.getTeamWeekContext(leagueId, getWeek(c), userRosterId).catch(() => null),
-        sleeperClient.getTeamActivitySummary(leagueId, getWeek(c)).catch(() => null),
+        sleeperClient.getTeamManagerState(leagueId, userRosterId, inputs),
+        sleeperClient.getTeamWeekContext(leagueId, getWeek(c), userRosterId, inputs).catch(() => null),
+        sleeperClient.getTeamActivitySummary(leagueId, getWeek(c), inputs).catch(() => null),
       ]);
       localDataReset.assertCurrent(generation);
       const selectedWeek = getWeek(c) ?? state.week ?? 1;
@@ -132,11 +133,12 @@ export function registerTeamRoutes(app: Hono, dependencies: TeamRouteDependencie
 
       const leagueId = c.req.param("leagueId");
       const userRosterId = getUserRosterId(c);
+      const inputs: SleeperTeamRequestInputs = {};
       const [state, weekContext, availablePlayers, activitySummary] = await Promise.all([
-        sleeperClient.getTeamManagerState(leagueId, userRosterId),
-        sleeperClient.getTeamWeekContext(leagueId, getWeek(c), userRosterId).catch(() => null),
-        sleeperClient.getAvailablePlayers(leagueId).catch(() => []),
-        sleeperClient.getTeamActivitySummary(leagueId, getWeek(c)).catch(() => null),
+        sleeperClient.getTeamManagerState(leagueId, userRosterId, inputs),
+        sleeperClient.getTeamWeekContext(leagueId, getWeek(c), userRosterId, inputs).catch(() => null),
+        sleeperClient.getAvailablePlayers(leagueId, undefined, inputs).catch(() => []),
+        sleeperClient.getTeamActivitySummary(leagueId, getWeek(c), inputs).catch(() => null),
       ]);
       localDataReset.assertCurrent(generation);
       const selectedWeek = getWeek(c) ?? state.week ?? 1;
@@ -209,10 +211,11 @@ export function registerTeamRoutes(app: Hono, dependencies: TeamRouteDependencie
       const leagueId = c.req.param("leagueId");
       const userRosterId = getUserRosterId(c);
       const body = SeasonValueRankingImportRequestSchema.parse(await c.req.json());
+      const inputs: SleeperTeamRequestInputs = {};
       const [state, weekContext, activitySummary, importPlayers] = await Promise.all([
-        sleeperClient.getTeamManagerState(leagueId, userRosterId),
-        sleeperClient.getTeamWeekContext(leagueId, getWeek(c), userRosterId).catch(() => null),
-        sleeperClient.getTeamActivitySummary(leagueId, getWeek(c)).catch(() => null),
+        sleeperClient.getTeamManagerState(leagueId, userRosterId, inputs),
+        sleeperClient.getTeamWeekContext(leagueId, getWeek(c), userRosterId, inputs).catch(() => null),
+        sleeperClient.getTeamActivitySummary(leagueId, getWeek(c), inputs).catch(() => null),
         sleeperClient.getProjectionImportPlayers(),
       ]);
       localDataReset.assertCurrent(generation);
@@ -315,10 +318,11 @@ export function registerTeamRoutes(app: Hono, dependencies: TeamRouteDependencie
       const files = batchBody.success
         ? batchBody.data.files
         : [{ position: singleBody!.position ?? null, csvText: singleBody!.csvText }];
+      const inputs: SleeperTeamRequestInputs = {};
       const [state, weekContext, activitySummary, projectionImportPlayers] = await Promise.all([
-        sleeperClient.getTeamManagerState(leagueId, userRosterId),
-        sleeperClient.getTeamWeekContext(leagueId, week, userRosterId).catch(() => null),
-        sleeperClient.getTeamActivitySummary(leagueId, week).catch(() => null),
+        sleeperClient.getTeamManagerState(leagueId, userRosterId, inputs),
+        sleeperClient.getTeamWeekContext(leagueId, week, userRosterId, inputs).catch(() => null),
+        sleeperClient.getTeamActivitySummary(leagueId, week, inputs).catch(() => null),
         sleeperClient.getProjectionImportPlayers(),
       ]);
       localDataReset.assertCurrent(generation);
