@@ -1,7 +1,8 @@
 import { AppSettingsSchema } from "@sleeper-draft-assistant/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import { AiProviderManager } from "./provider-factory";
+import { ClaudeCodeProvider } from "./claude-code-provider";
+import { AiProviderManager, createAiProvider } from "./provider-factory";
 import type { AiProvider } from "./types";
 
 describe("AiProviderManager", () => {
@@ -47,5 +48,33 @@ describe("AiProviderManager", () => {
     expect(close).toHaveBeenCalledTimes(3);
     manager.close();
     expect(close).toHaveBeenCalledTimes(4);
+  });
+
+  it("creates Claude Code from its own settings without launching it", () => {
+    const provider = createAiProvider(AppSettingsSchema.parse({ aiProvider: "claude-code", claudeModel: "opus" }));
+    expect(provider).toBeInstanceOf(ClaudeCodeProvider);
+    expect(provider.status()).toMatchObject({ id: "claude-code", label: "Claude Code", configured: true, detail: expect.stringContaining("opus") });
+    expect(provider.status()).not.toHaveProperty("availability");
+    provider.close?.();
+  });
+
+  it("restarts only when the active provider's settings change", () => {
+    const close = vi.fn();
+    const factory = vi.fn(() => ({ close }) as unknown as AiProvider);
+    const manager = new AiProviderManager(factory);
+    const claude = AppSettingsSchema.parse({ aiProvider: "claude-code" });
+
+    const first = manager.get(claude);
+    expect(manager.get({ ...claude, codexModel: "gpt-test", codexWebSearch: false })).toBe(first);
+    for (const change of [{ claudeModel: "haiku" }, { claudeWebSearch: false }, { claudeTimeoutMs: 90000 }, { claudeBin: "/opt/claude" }]) {
+      manager.get({ ...claude, ...change });
+    }
+    expect(factory).toHaveBeenCalledTimes(5);
+
+    const codex = manager.get({ ...claude, aiProvider: "codex-app-server" });
+    expect(manager.get({ ...claude, aiProvider: "codex-app-server", claudeModel: "opus" })).toBe(codex);
+    const noop = manager.get({ ...claude, aiProvider: "noop" });
+    expect(manager.get({ ...claude, aiProvider: "noop", codexModel: "other", claudeModel: "other" })).toBe(noop);
+    expect(factory).toHaveBeenCalledTimes(7);
   });
 });
