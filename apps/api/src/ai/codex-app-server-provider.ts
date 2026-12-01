@@ -215,7 +215,7 @@ export class CodexAppServerProvider implements AiProvider {
       [
         ...context.teamState.roster.starters.flatMap((slot) => slot.player ? [{ ...slot.player, playerId: slot.player.id }] : []),
         ...[...context.teamState.roster.bench, ...context.teamState.roster.injuredReserve, ...context.teamState.roster.taxi].map((player) => ({ ...player, playerId: player.id })),
-        ...context.availablePlayerEvidence,
+        ...(context.availablePlayerSearchEvidence ?? context.availablePlayerEvidence),
       ],
       context.task, options,
     );

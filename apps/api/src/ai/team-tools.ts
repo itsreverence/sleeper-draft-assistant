@@ -1,6 +1,7 @@
 import { PositionSchema } from "@sleeper-draft-assistant/shared";
 import { z } from "zod";
 
+import { normalizeName } from "../rankings-import";
 import type { AiTool, TeamAiContext } from "./types";
 
 const SearchAvailablePlayersInputSchema = z.object({
@@ -31,8 +32,10 @@ export function createTeamTools(context: TeamAiContext): AiTool[] {
       const parsed = SearchAvailablePlayersInputSchema.safeParse(argumentsValue);
       if (!parsed.success) throw new Error("Invalid available-player search. Supply a name, an optional supported position, and a limit from 1 to 10.");
       const { name, position, limit } = parsed.data;
+      const query = normalizeName(name);
+      if (!query) throw new Error("Invalid available-player search. Supply a player name with letters or numbers.");
       const matches = players.filter((player) =>
-        player.name.toLowerCase().includes(name.toLowerCase()) && (!position || player.position === position))
+        normalizeName(player.name).includes(query) && (!position || player.position === position))
         .sort((a, b) => a.name.localeCompare(b.name) || a.playerId.localeCompare(b.playerId));
       return { totalMatches: matches.length, players: matches.slice(0, limit) };
     },

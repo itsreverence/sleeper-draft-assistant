@@ -313,6 +313,33 @@ describe("Codex app-server executable resolution", () => {
     provider.close();
   });
 
+  it("checks news for a free agent found only through Team Manager search", async () => {
+    const main = new FakeCodexClient();
+    const research = new FakeCodexClient();
+    const state = normalizeSleeperTeamManagerState({
+      league: { league_id: "fixture", roster_positions: ["RB"], season: "2026" },
+      rosters: [{ roster_id: 1, players: [] }], users: [], players: {},
+    });
+    const context = buildTeamAiContext(state, "Is this free agent healthy?");
+    const searchOnly = { schedule: null, byeWeek: null, playerId: "search-only", name: "Deep Reserve", team: "BUF", position: "RB" as const,
+      weeklyProjectedPoints: null, weeklyProjectionWeek: null, restOfSeasonRank: null, restOfSeasonBestRank: null, restOfSeasonWorstRank: null,
+      draftEcrFallbackRank: null, draftEcrFallbackPositionRank: null, riskTags: [], sleeperStatus: null };
+    context.availablePlayerSearchEvidence = [searchOnly];
+    expect(context.availablePlayerEvidence.map((player) => player.playerId)).not.toContain("search-only");
+    main.runTurn = async (_thread, _prompt, tools: AiTool[] = []) => {
+      const news = tools.find((tool) => tool.definition.name === "check_player_news")!;
+      expect(await news.execute({ playerId: "search-only", topic: "injury" })).toMatchObject({ status: "available" });
+      return "Checked.";
+    };
+    research.runTurn = async (_thread, prompt) => {
+      expect(prompt).toContain("Deep Reserve");
+      return JSON.stringify({ summary: "Status uncertain.", sources: [{ title: "Report", url: "https://www.nfl.com/news/report", reportedAt: new Date().toISOString().slice(0, 10) }] });
+    };
+    const provider = new CodexAppServerProvider({ clientFactory: vi.fn().mockResolvedValueOnce(main).mockResolvedValueOnce(research) });
+    await provider.answerTeamQuestion(context);
+    provider.close();
+  });
+
   it("lets the model request isolated news without exposing private context to the research thread", async () => {
     const main = new FakeCodexClient();
     const research = new FakeCodexClient();

@@ -398,7 +398,7 @@ function normalizeHeader(header: string): string {
   return header.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function normalizeName(name: string): string {
+export function normalizeName(name: string): string {
   const normalized = name
     .toLowerCase()
     .normalize("NFD")
