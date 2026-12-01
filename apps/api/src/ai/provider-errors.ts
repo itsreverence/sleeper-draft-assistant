@@ -4,7 +4,8 @@ export type AiProviderFailureCode =
   | "codex_model_unavailable"
   | "codex_timeout"
   | "codex_start_failed"
-  | "codex_request_failed";
+  | "codex_request_failed"
+  | "codex_mcp_isolation_failed";
 
 export class AiProviderUnavailableError extends Error {
   constructor(

@@ -8,33 +8,39 @@ import { attachCodexAppServerProcess, getMcpIsolationConfig } from "../apps/api/
 
 // No credentials or model turn are needed. Only the disposable server writes this marker.
 const home = await mkdtemp(path.join(tmpdir(), "sda-mcp-"));
-const marker = path.join(home, "started");
-const dummy = path.join(home, "dummy.cjs");
-await writeFile(dummy, `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'started'); process.stdin.resume();`);
-await writeFile(path.join(home, "config.toml"), `[mcp_servers.sda_probe]\ncommand = ${JSON.stringify(process.execPath)}\nargs = [${JSON.stringify(dummy)}]\nstartup_timeout_sec = 1\n`);
+// Codex accepts names with dots, colons, @ and slashes, so the probe covers a dotted name too.
+const servers = ["sda_probe", "sda.probe"];
+const markers = servers.map((_, index) => path.join(home, `started-${index}`));
+let config = "";
+for (const [index, name] of servers.entries()) {
+  const dummy = path.join(home, `dummy-${index}.cjs`);
+  await writeFile(dummy, `require('node:fs').writeFileSync(${JSON.stringify(markers[index])}, 'started'); process.stdin.resume();`);
+  config += `[mcp_servers.${JSON.stringify(name)}]\ncommand = ${JSON.stringify(process.execPath)}\nargs = [${JSON.stringify(dummy)}]\nstartup_timeout_sec = 1\n\n`;
+}
+await writeFile(path.join(home, "config.toml"), config);
 const proc = spawn("codex", ["app-server"], {
   env: { ...process.env, CODEX_HOME: home }, stdio: ["pipe", "pipe", "pipe"],
 });
 const exited = new Promise<void>((resolve) => proc.once("exit", () => resolve()));
 const client = attachCodexAppServerProcess(proc, 20_000);
-const started = async () => access(marker).then(() => true, () => false);
+const startedCount = async () => (await Promise.all(markers.map((marker) => access(marker).then(() => true, () => false)))).filter(Boolean).length;
 try {
   await client.initialize(true);
   const isolation = await getMcpIsolationConfig(client);
-  assert.equal(isolation["mcp_servers.sda_probe.enabled"], false);
+  assert.deepEqual(isolation, { mcp_servers: { sda_probe: { enabled: false }, "sda.probe": { enabled: false } } });
   for (const web_search of ["disabled", "live"]) {
     await client.request("thread/start", {
       ephemeral: true, cwd: process.cwd(), approvalPolicy: "never", sandbox: "read-only",
-      config: { ...isolation, web_search },
+      config: { "features.apps": false, "features.shell_tool": false, ...isolation, web_search },
     });
     await delay(1500);
-    assert.equal(await started(), false);
-    console.log(`${web_search}: dummy MCP server did not start`);
+    assert.equal(await startedCount(), 0);
+    console.log(`${web_search}: no dummy MCP server started`);
   }
   await client.request("thread/start", { ephemeral: true, cwd: process.cwd(), approvalPolicy: "never", sandbox: "read-only" });
-  for (let attempt = 0; attempt < 20 && !await started(); attempt++) await delay(100);
-  assert.equal(await started(), true);
-  console.log("Control without override: dummy MCP server started");
+  for (let attempt = 0; attempt < 20 && await startedCount() < servers.length; attempt++) await delay(100);
+  assert.equal(await startedCount(), servers.length);
+  console.log("Control without override: both dummy MCP servers started");
 } finally {
   client.close();
   await exited;
