@@ -1,10 +1,11 @@
-export type LocalAiCli = "codex" | "claude";
+export type LocalAiCli = "codex" | "claude" | "antigravity";
 type FailureKind = "not_found" | "auth_required" | "model_unavailable" | "timeout" | "start_failed" | "request_failed";
 
 export type AiProviderFailureCode =
   | `${LocalAiCli}_${FailureKind}`
   | "codex_mcp_isolation_failed"
-  | "claude_isolation_failed";
+  | "claude_isolation_failed"
+  | "antigravity_isolation_failed";
 
 export class AiProviderUnavailableError extends Error {
   constructor(
@@ -35,6 +36,14 @@ const publicMessages: Record<LocalAiCli, Record<FailureKind, string>> = {
     start_failed: "Claude Code could not start. Update Claude Code, run `claude auth status`, and check the command in Settings before retrying.",
     request_failed: "Claude Code could not complete the request. Verify its login and selected model, then retry.",
   },
+  antigravity: {
+    not_found: "Antigravity CLI was not found. Install or update agy, then verify the command in Settings.",
+    auth_required: "Antigravity is not signed in. Run `agy` once to sign in, confirm that `agy models` lists models, then retry.",
+    model_unavailable: "The selected Antigravity model is unavailable. Run `agy models` to see the models your account can use, choose one in Settings, and retry.",
+    timeout: "Antigravity did not respond in time. Verify the CLI and sign-in, then retry.",
+    start_failed: "Antigravity could not start. Update agy, run `agy models` to confirm sign-in, and check the command in Settings before retrying.",
+    request_failed: "Antigravity could not complete the request. Verify its sign-in and selected model, then retry.",
+  },
 };
 
 export function localCliFailure(cli: LocalAiCli, kind: FailureKind, cause?: unknown): AiProviderUnavailableError {
@@ -49,11 +58,21 @@ export function claudeIsolationFailure(cause?: unknown): AiProviderUnavailableEr
   );
 }
 
+export function antigravityIsolationFailure(cause?: unknown): AiProviderUnavailableError {
+  return new AiProviderUnavailableError(
+    "antigravity_isolation_failed",
+    "Antigravity could not confirm that only the Assistant's tools are enabled. Update agy and check that its MCP configuration is valid, then retry.",
+    { cause },
+  );
+}
+
 const includesAny = (text: string, patterns: string[]) => patterns.some((pattern) => text.includes(pattern));
 
 function classify(normalized: string): FailureKind | null {
-  if (includesAny(normalized, ["could not locate the codex cli", "could not locate claude code", "configure its full path", "enoent"])) return "not_found";
-  if (includesAny(normalized, ["not logged in", "login required", "authentication required", "unauthorized", "invalid api key", "please run /login"])) {
+  if (includesAny(normalized, ["could not locate the codex cli", "could not locate claude code", "could not locate the antigravity cli", "configure its full path", "enoent"])) {
+    return "not_found";
+  }
+  if (includesAny(normalized, ["not logged in", "login required", "authentication required", "unauthorized", "invalid api key", "please run /login", "please sign in"])) {
     return "auth_required";
   }
   if (normalized.includes("model") && includesAny(normalized, ["not found", "unavailable", "may not exist"])) return "model_unavailable";

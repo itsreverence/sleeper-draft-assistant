@@ -1,5 +1,6 @@
 import type { AppSettings } from "@sleeper-draft-assistant/shared";
 
+import { AntigravityProvider } from "./antigravity-provider";
 import { ClaudeCodeProvider } from "./claude-code-provider";
 import { CodexAppServerProvider } from "./codex-app-server-provider";
 import { NoopAiProvider } from "./noop-provider";
@@ -21,6 +22,14 @@ export function createAiProvider(settings: AppSettings): AiProvider {
       model: settings.claudeModel,
       webSearch: settings.claudeWebSearch,
       timeoutMs: settings.claudeTimeoutMs,
+    });
+  }
+  if (settings.aiProvider === "antigravity") {
+    return new AntigravityProvider({
+      antigravityBin: settings.antigravityBin,
+      model: settings.antigravityModel,
+      webSearch: settings.antigravityWebSearch,
+      timeoutMs: settings.antigravityTimeoutMs,
     });
   }
 
@@ -68,6 +77,15 @@ function providerSettingsKey(settings: AppSettings): string {
       claudeModel: settings.claudeModel,
       claudeWebSearch: settings.claudeWebSearch,
       claudeTimeoutMs: settings.claudeTimeoutMs,
+    });
+  }
+  if (settings.aiProvider === "antigravity") {
+    return JSON.stringify({
+      aiProvider: settings.aiProvider,
+      antigravityBin: settings.antigravityBin,
+      antigravityModel: settings.antigravityModel,
+      antigravityWebSearch: settings.antigravityWebSearch,
+      antigravityTimeoutMs: settings.antigravityTimeoutMs,
     });
   }
   if (settings.aiProvider === "codex-app-server") {

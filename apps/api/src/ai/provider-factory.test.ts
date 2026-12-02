@@ -1,6 +1,7 @@
 import { AppSettingsSchema } from "@sleeper-draft-assistant/shared";
 import { describe, expect, it, vi } from "vitest";
 
+import { AntigravityProvider } from "./antigravity-provider";
 import { ClaudeCodeProvider } from "./claude-code-provider";
 import { AiProviderManager, createAiProvider } from "./provider-factory";
 import type { AiProvider } from "./types";
@@ -76,5 +77,30 @@ describe("AiProviderManager", () => {
     const noop = manager.get({ ...claude, aiProvider: "noop" });
     expect(manager.get({ ...claude, aiProvider: "noop", codexModel: "other", claudeModel: "other" })).toBe(noop);
     expect(factory).toHaveBeenCalledTimes(7);
+  });
+
+  it("creates Antigravity from its own settings without launching it", () => {
+    const provider = createAiProvider(AppSettingsSchema.parse({ aiProvider: "antigravity", antigravityModel: "gemini-4-neon-high" }));
+    expect(provider).toBeInstanceOf(AntigravityProvider);
+    expect(provider.status()).toMatchObject({ id: "antigravity", label: "Antigravity", configured: true, detail: expect.stringContaining("gemini-4-neon-high") });
+    expect(provider.status()).not.toHaveProperty("availability");
+    provider.close?.();
+  });
+
+  it("restarts Antigravity only when its own settings change", () => {
+    const close = vi.fn();
+    const factory = vi.fn(() => ({ close }) as unknown as AiProvider);
+    const manager = new AiProviderManager(factory);
+    const antigravity = AppSettingsSchema.parse({ aiProvider: "antigravity" });
+
+    const first = manager.get(antigravity);
+    expect(manager.get({ ...antigravity, codexModel: "gpt-test", claudeModel: "opus", claudeWebSearch: false })).toBe(first);
+    for (const change of [{ antigravityModel: "gemini-4-carbon-medium" }, { antigravityWebSearch: false }, { antigravityTimeoutMs: 90000 }, { antigravityBin: "/opt/agy" }]) {
+      manager.get({ ...antigravity, ...change });
+    }
+    expect(factory).toHaveBeenCalledTimes(5);
+    const claude = manager.get({ ...antigravity, aiProvider: "claude-code" });
+    expect(manager.get({ ...antigravity, aiProvider: "claude-code", antigravityModel: "other" })).toBe(claude);
+    expect(factory).toHaveBeenCalledTimes(6);
   });
 });

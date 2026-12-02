@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { claudeIsolationFailure, toAiProviderUnavailableError } from "./provider-errors";
+import { antigravityIsolationFailure, claudeIsolationFailure, toAiProviderUnavailableError } from "./provider-errors";
 
 describe("AI provider error classification", () => {
   it("turns an app-server startup/configuration failure into safe guidance", () => {
@@ -51,6 +51,29 @@ describe("AI provider error classification", () => {
     expect(toAiProviderUnavailableError(new Error("Not logged in"), "request", "claude").publicMessage).toContain("claude auth login");
     expect(toAiProviderUnavailableError(new Error("boom"), "startup", "claude").publicMessage).toContain("claude auth status");
     expect(claudeIsolationFailure().code).toBe("claude_isolation_failed");
+  });
+
+  it("gives Antigravity failures their own codes and agy recovery commands without raw CLI text", () => {
+    const privateText = "/home/private-user/.gemini/config/mcp_config.json AIza-private";
+    const cases: Array<[string, "startup" | "request", string]> = [
+      ["spawn /home/private-user/bin/agy ENOENT", "startup", "antigravity_not_found"],
+      ["Windows could not locate the Antigravity CLI. Configure its full path in Settings.", "startup", "antigravity_not_found"],
+      [`Authentication required ${privateText}`, "request", "antigravity_auth_required"],
+      [`Please sign in to view available models ${privateText}`, "startup", "antigravity_auth_required"],
+      [`model private-model not found ${privateText}`, "request", "antigravity_model_unavailable"],
+      ["Antigravity timed out after 60000ms.", "request", "antigravity_timeout"],
+      [`Antigravity .cmd wrappers are not supported. ${privateText}`, "startup", "antigravity_start_failed"],
+      [`exited (1) ${privateText}`, "request", "antigravity_request_failed"],
+    ];
+    for (const [message, phase, code] of cases) {
+      const error = toAiProviderUnavailableError(new Error(message), phase, "antigravity");
+      expect(error.code).toBe(code);
+      expect(error.publicMessage).toContain("Antigravity");
+      expect(error.publicMessage).not.toMatch(/private|AIza|mcp_config\.json/);
+    }
+    expect(toAiProviderUnavailableError(new Error("Authentication required"), "request", "antigravity").publicMessage).toContain("`agy` once to sign in");
+    expect(toAiProviderUnavailableError(new Error("boom"), "startup", "antigravity").publicMessage).toContain("agy models");
+    expect(antigravityIsolationFailure()).toMatchObject({ code: "antigravity_isolation_failed", publicMessage: expect.stringContaining("only the Assistant's tools") });
   });
 
   it("keeps Codex messages for Codex failures", () => {

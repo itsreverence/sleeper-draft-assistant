@@ -1,4 +1,6 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -45,6 +47,21 @@ describe("LocalMcpToolServer", () => {
       mcpServers: { sleeper_fantasy: { type: "http", url: server.url, headers: { Authorization: auth } } },
     });
     if (process.platform !== "win32") expect(statSync(configPath).mode & 0o777).toBe(0o600);
+  });
+
+  it("writes Antigravity's workspace config with the same server and bearer token", async () => {
+    await startWith([echoTool()]);
+    const antigravityPath = path.join(mkdtempSync(path.join(tmpdir(), "sda-agy-mcp-")), "mcp_config.json");
+    try {
+      server.writeAntigravityConfigFile(antigravityPath);
+      expect(JSON.parse(readFileSync(antigravityPath, "utf8"))).toEqual({
+        mcpServers: { sleeper_fantasy: { serverUrl: server.url, headers: { Authorization: auth } } },
+      });
+      if (process.platform !== "win32") expect(statSync(antigravityPath).mode & 0o777).toBe(0o600);
+      expect(() => server.writeAntigravityConfigFile(antigravityPath)).toThrow();
+    } finally {
+      rmSync(path.dirname(antigravityPath), { recursive: true, force: true });
+    }
   });
 
   it("rejects requests without the exact bearer token, other methods, and other paths", async () => {

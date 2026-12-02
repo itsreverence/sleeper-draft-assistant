@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 
+import { z } from "zod";
+
 import { AiDraftDecisionSchema, DraftStrategyProposalSchema, type AiDraftDecision, type DraftStrategyProposal } from "@sleeper-draft-assistant/shared";
 
 import type { NewsPlayer } from "./player-news";
@@ -183,6 +185,14 @@ export function instrumentTurnTools(
     },
   }));
 }
+
+// Claude Code 2.1.333 and agy 1.5.22 reject a draft 2020-12 $schema reference,
+// so local CLIs get draft-07 without one. The app appends verified news sources itself.
+const { $schema: _draftSchemaDialect, ...draftDecisionSchema } = z.toJSONSchema(
+  AiDraftDecisionSchema.omit({ newsSources: true }),
+  { target: "draft-7", io: "input" },
+);
+export const DRAFT_DECISION_JSON_SCHEMA = JSON.stringify(draftDecisionSchema);
 
 export function parseAiDraftDecision(raw: string): AiDraftDecision {
   const trimmed = raw.trim();

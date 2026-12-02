@@ -5,13 +5,13 @@ import path from "node:path";
 import readline from "node:readline";
 import { z } from "zod";
 
-import { AiDraftDecisionSchema, DEFAULT_CLAUDE_MODEL, type NewsSource } from "@sleeper-draft-assistant/shared";
+import { DEFAULT_CLAUDE_MODEL, type NewsSource } from "@sleeper-draft-assistant/shared";
 
 import { LocalMcpToolServer, MCP_SERVER_NAME, MCP_TOOL_PREFIX, mcpToolName, writeMcpConfigFile } from "./local-mcp-server";
 import { appendNewsSources, createPlayerNewsTool, NewsLookupError, PLAYER_NEWS_LOOKUP_LIMIT, type NewsPlayer } from "./player-news";
 import { buildDraftManagerPrompt, buildDraftStrategyPrompt, buildTeamManagerPrompt } from "./prompt";
 import { claudeIsolationFailure, localCliFailure, toAiProviderUnavailableError } from "./provider-errors";
-import { AiOperationQueue, draftThreadScope, findFirstWindowsCommand, instrumentTurnTools, mainBaseInstructions, newsHistory, newsLookupBudgetMs, parseAiDraftDecision, parseDraftQuestionAnswer, RESEARCH_BASE_INSTRUCTIONS, teamNewsPlayers, teamThreadScope, timingHistory, turnPrompt, TurnDeadline, validateAiDraftDecision } from "./provider-runtime";
+import { AiOperationQueue, DRAFT_DECISION_JSON_SCHEMA, draftThreadScope, findFirstWindowsCommand, instrumentTurnTools, mainBaseInstructions, newsHistory, newsLookupBudgetMs, parseAiDraftDecision, parseDraftQuestionAnswer, RESEARCH_BASE_INSTRUCTIONS, teamNewsPlayers, teamThreadScope, timingHistory, turnPrompt, TurnDeadline, validateAiDraftDecision } from "./provider-runtime";
 import { createTeamTools } from "./team-tools";
 import { AiRequestSupersededError, type AiAnswer, type AiDraftStrategy, type AiProvider, type AiProviderStatus, type AiRequestOptions, type AiTiming, type AiTool, type DraftQuestionContext, type DraftStrategyContext, type NewsLookupDiagnostic, type TeamAiContext } from "./types";
 
@@ -41,11 +41,6 @@ export function inspectClaudeInit(event: unknown, policy: ClaudeToolPolicy): Cla
   if (!builtinsMatch || !serversMatch) return "violation";
   return policy.appTools && servers[0]?.status !== "connected" ? "tools_unavailable" : "isolated";
 }
-
-// Claude Code 2.1.333 rejects a draft 2020-12 $schema reference, so send draft-07 without one.
-// The app appends verified news sources itself.
-const { $schema: _draftSchemaDialect, ...draftDecisionSchema } = z.toJSONSchema(AiDraftDecisionSchema.omit({ newsSources: true }), { target: "draft-7", io: "input" });
-const draftDecisionJsonSchema = JSON.stringify(draftDecisionSchema);
 
 type ClaudeRunArgs = {
   model: string;
@@ -228,7 +223,7 @@ export class ClaudeCodeProvider implements AiProvider {
 
   async strategizeDraft(context: DraftStrategyContext, tools: AiTool[] = [], options: AiRequestOptions = {}): Promise<AiDraftStrategy> {
     const result = await this.schedule("draft_strategy", draftThreadScope(context), context.playerEvidence, tools, options, async (turn) => {
-      const session = await this.openSession(CLAUDE_TOOL_POLICIES.strategy, turn.tools, draftDecisionJsonSchema);
+      const session = await this.openSession(CLAUDE_TOOL_POLICIES.strategy, turn.tools, DRAFT_DECISION_JSON_SCHEMA);
       this.oneShotSessions.add(session);
       try {
         return await this.sendTurn(session, turnPrompt(buildDraftStrategyPrompt(context), { skipNews: turn.skipNews, webSearch: this.webSearch }), turn, true);
