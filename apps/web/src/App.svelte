@@ -1965,7 +1965,7 @@
       value: assistantProviderReady ? "Ready" : "Required",
       detail: assistantProviderReady
         ? `Runs on your local ${aiProviderStatus?.label ?? "Assistant"} CLI`
-        : "Set up Codex or Claude Code on this computer before entering the draft room",
+        : "Set up Codex, Claude Code, or Antigravity on this computer before entering the draft room",
       tone: assistantProviderReady ? "ready" : isRealDraftActive ? "warning" : "neutral",
     },
   ]);
@@ -2210,7 +2210,7 @@
   {#if connectExpanded}
     <div class="connect-editor" class:preconnect={isPreconnect || switchingDraft}>
       {#if isPreconnect && !switchingDraft}
-        <p class="home-line">Draft and lineup help for Sleeper. The app stores its data on this device; Assistant requests go through your Codex or Claude Code account.</p>
+        <p class="home-line">Draft and lineup help for Sleeper. The app stores its data on this device; Assistant requests go through your Codex, Claude Code, or Antigravity account.</p>
       {/if}
       <ConnectPanel
         bind:usernameInput

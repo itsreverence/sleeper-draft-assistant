@@ -235,20 +235,23 @@ describe("DraftPreparationChecklist", () => {
     expect(onSaveSettings).toHaveBeenCalledWith(expect.objectContaining({ aiProvider: "codex-app-server", aiSetupAcknowledged: true }));
   });
 
-  it("keeps a configured Claude Code Assistant when confirming and names it once ready", async () => {
+  it.each([
+    { id: "claude-code", label: "Claude Code" },
+    { id: "antigravity", label: "Antigravity" },
+  ] as const)("keeps a configured $label Assistant when confirming and names it once ready", async ({ id, label }) => {
     const onSaveSettings = vi.fn();
-    const claudeSettings = { ...settings, aiProvider: "claude-code" as const };
-    const broken = { id: "claude-code", label: "Claude Code", configured: false, availability: "unavailable", detail: "Claude Code is not signed in." } as const;
-    const { container, unmount } = render(DraftPreparationChecklist, props({ ...ready, settings: claudeSettings, providerStatus: broken, onSaveSettings }));
-    expect(screen.getByRole("alert").textContent).toContain("Claude Code is not signed in.");
+    const providerSettings = { ...settings, aiProvider: id };
+    const broken = { id, label, configured: false, availability: "unavailable", detail: `${label} is not signed in.` } as const;
+    const { container, unmount } = render(DraftPreparationChecklist, props({ ...ready, settings: providerSettings, providerStatus: broken, onSaveSettings }));
+    expect(screen.getByRole("alert").textContent).toContain(`${label} is not signed in.`);
     const confirm = screen.getByRole("button", { name: "Confirm Assistant settings" });
     await fireEvent.submit(container.querySelector<HTMLFormElement>(`form#${confirm.getAttribute("form")}`)!);
-    expect(onSaveSettings).toHaveBeenCalledWith(expect.objectContaining({ aiProvider: "claude-code", aiSetupAcknowledged: true }));
+    expect(onSaveSettings).toHaveBeenCalledWith(expect.objectContaining({ aiProvider: id, aiSetupAcknowledged: true }));
     unmount();
 
-    render(DraftPreparationChecklist, props({ ...ready, settings: claudeSettings, providerStatus: { id: "claude-code", label: "Claude Code", configured: true, availability: "available" } }));
+    render(DraftPreparationChecklist, props({ ...ready, settings: providerSettings, providerStatus: { id, label, configured: true, availability: "available" } }));
     await fireEvent.click(screen.getByRole("button", { name: /Assistant/ }));
-    expect(screen.getByText("Draft strategy and follow-up questions will use your local Claude Code login.")).toBeTruthy();
+    expect(screen.getByText(`Draft strategy and follow-up questions will use your local ${label} login.`)).toBeTruthy();
   });
 
   it("keeps every Assistant control behind Change settings first, with no second primary", async () => {

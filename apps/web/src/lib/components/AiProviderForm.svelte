@@ -35,6 +35,10 @@
   let claudeModel = $state(DEFAULT_CLAUDE_MODEL);
   let claudeWebSearch = $state(true);
   let claudeTimeoutMs = $state(60000);
+  let antigravityBin = $state("agy");
+  let antigravityModel = $state(DEFAULT_ANTIGRAVITY_MODEL);
+  let antigravityWebSearch = $state(true);
+  let antigravityTimeoutMs = $state(60000);
 
   $effect(() => {
     if (!settings) {
@@ -52,6 +56,10 @@
     claudeModel = settings.claudeModel;
     claudeWebSearch = settings.claudeWebSearch;
     claudeTimeoutMs = settings.claudeTimeoutMs;
+    antigravityBin = settings.antigravityBin;
+    antigravityModel = settings.antigravityModel;
+    antigravityWebSearch = settings.antigravityWebSearch;
+    antigravityTimeoutMs = settings.antigravityTimeoutMs;
   });
 
   function submit(event: SubmitEvent) {
@@ -67,10 +75,10 @@
       claudeModel: claudeModel.trim() || DEFAULT_CLAUDE_MODEL,
       claudeWebSearch,
       claudeTimeoutMs: Number(claudeTimeoutMs),
-      antigravityBin: settings?.antigravityBin ?? "agy",
-      antigravityModel: settings?.antigravityModel ?? DEFAULT_ANTIGRAVITY_MODEL,
-      antigravityWebSearch: settings?.antigravityWebSearch ?? true,
-      antigravityTimeoutMs: settings?.antigravityTimeoutMs ?? 60000,
+      antigravityBin: antigravityBin.trim() || "agy",
+      antigravityModel: antigravityModel.trim() || DEFAULT_ANTIGRAVITY_MODEL,
+      antigravityWebSearch,
+      antigravityTimeoutMs: Number(antigravityTimeoutMs),
       automaticAiAudit: settings?.automaticAiAudit ?? "off",
       aiSetupAcknowledged: true,
     });
@@ -101,6 +109,7 @@
       {/if}
       <option value="codex-app-server">Codex (local)</option>
       <option value="claude-code">Claude Code (local)</option>
+      <option value="antigravity">Antigravity (local)</option>
     </select>
   </label>
 
@@ -157,6 +166,30 @@
     </div>
     <p class="form-note">Sonnet is the balanced default. Haiku answers fastest; Opus offers the most capability. Usage is billed through your configured Anthropic API key or local Claude Code account under Anthropic's terms.</p>
     {@render webSearchControl(claudeWebSearch, (checked) => (claudeWebSearch = checked))}
+  {:else if aiProvider === "antigravity"}
+    <p class="form-note">The Assistant runs on your local Antigravity CLI. Install <code>agy</code> and sign in by running <code>agy</code> once, or set <code>GEMINI_API_KEY</code> with <code>modelProvider</code> set to <code>gemini</code> in agy's settings. The app never reads or stores your credentials and reuses a local session for each draft or team until you close it.</p>
+    <div class="provider-fields long-model">
+      <label class="field">
+        <span>agy command or path</span>
+        <input class="input" bind:value={antigravityBin} type="text" placeholder="agy" />
+      </label>
+      <label class="field">
+        <span>Model</span>
+        <input class="input" bind:value={antigravityModel} type="text" list="antigravity-model-options" placeholder={DEFAULT_ANTIGRAVITY_MODEL} />
+        <datalist id="antigravity-model-options">
+          <option value="gemini-4-hydrogen-medium">Gemini 4 Hydrogen (Medium)</option>
+          <option value="gemini-4-carbon-medium">Gemini 4 Carbon (Medium)</option>
+          <option value="gemini-4-neon-medium">Gemini 4 Neon (Medium)</option>
+          <option value="gemini-4-neon-high">Gemini 4 Neon (High)</option>
+        </datalist>
+      </label>
+      <label class="field">
+        <span>Response timeout (ms)</span>
+        <input class="input" bind:value={antigravityTimeoutMs} type="number" min="5000" max="300000" step="1000" />
+      </label>
+    </div>
+    <p class="form-note">Gemini 4 Neon (Medium) is the default. Run <code>agy models</code> to see every model your account can use. Usage counts against your Antigravity plan or Gemini API key under Google's terms.</p>
+    {@render webSearchControl(antigravityWebSearch, (checked) => (antigravityWebSearch = checked))}
   {:else}
     <p class="form-note">Assistant recommendations and questions are disabled.</p>
   {/if}
@@ -181,6 +214,11 @@
 
   .provider-fields {
     grid-template-columns: minmax(0, 1fr) minmax(160px, 0.55fr) minmax(130px, 0.35fr);
+  }
+
+  /* Antigravity model names run longer than the other providers' aliases. */
+  .provider-fields.long-model {
+    grid-template-columns: minmax(0, 0.8fr) minmax(200px, 1fr) minmax(130px, 0.45fr);
   }
 
   .form-note {
@@ -219,7 +257,8 @@
   }
 
   @media (max-width: 760px) {
-    .provider-fields {
+    .provider-fields,
+    .provider-fields.long-model {
       grid-template-columns: 1fr;
     }
 

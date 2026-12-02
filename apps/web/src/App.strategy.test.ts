@@ -42,15 +42,18 @@ it("keeps the parent draft plan on the latest same-pick correction when requests
   expect(within(drawer).queryByText("Obsolete plan")).toBeNull();
 });
 
-it("runs draft strategy on Claude Code and requests fresh strategy when its web search setting changes", async () => {
+it.each([
+  { id: "claude-code", label: "Claude Code", webSearchField: "claudeWebSearch" },
+  { id: "antigravity", label: "Antigravity", webSearchField: "antigravityWebSearch" },
+] as const)("runs draft strategy on $label and requests fresh strategy when its web search setting changes", async ({ id, label, webSearchField }) => {
   apiMock.reset();
   vi.spyOn(Date, "now").mockReturnValue(new Date("2026-08-20T12:00:00.000Z").getTime());
-  apiMock.settings = createAppSettingsFixture({ aiProvider: "claude-code" });
-  apiMock.aiStatus = createAiProviderStatusFixture({ id: "claude-code", label: "Claude Code", configured: true, availability: "available" });
+  apiMock.settings = createAppSettingsFixture({ aiProvider: id });
+  apiMock.aiStatus = createAiProviderStatusFixture({ id, label, configured: true, availability: "available" });
   const draftLoad = apiMock.deferDraftState({ draftId: "draft-1", userRosterId: null, userIdentifier: null });
   const payload = createDraftPayloadFixture({ draftId: "draft-1", name: "Live draft" });
   payload.state.userTeamId = payload.state.teams.find((team) => team.draftSlot === payload.state.currentPick)!.id;
-  apiMock.fetchAiDraftStrategyRequest.mockImplementation(async () => strategy(payload, "Claude plan") as never);
+  apiMock.fetchAiDraftStrategyRequest.mockImplementation(async () => strategy(payload, `${label} plan`) as never);
   render(App);
   await fireEvent.click(screen.getByRole("button", { name: "Paste a draft ID" }));
   await fireEvent.input(screen.getByPlaceholderText("Paste a draft ID"), { target: { value: "draft-1" } });
@@ -61,12 +64,12 @@ it("runs draft strategy on Claude Code and requests fresh strategy when its web 
 
   await fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
   const settingsDialog = screen.getByRole("dialog", { name: "Application settings" });
-  expect((within(settingsDialog).getByLabelText("Provider") as HTMLSelectElement).value).toBe("claude-code");
+  expect((within(settingsDialog).getByLabelText("Provider") as HTMLSelectElement).value).toBe(id);
   await fireEvent.click(within(settingsDialog).getByRole("checkbox", { name: "Web search" }));
   await fireEvent.click(within(settingsDialog).getByRole("button", { name: "Save settings" }));
 
   await waitFor(() => expect(apiMock.fetchAiDraftStrategyRequest).toHaveBeenCalledTimes(2));
-  expect(apiMock.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ aiProvider: "claude-code", claudeWebSearch: false, codexWebSearch: true }));
+  expect(apiMock.updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({ aiProvider: id, [webSearchField]: false, codexWebSearch: true }));
 
   apiMock.aiStatus = createAiProviderStatusFixture({ id: "codex-app-server", label: "Codex", configured: true, availability: "available" });
   await fireEvent.change(within(settingsDialog).getByLabelText("Provider"), { target: { value: "codex-app-server" } });

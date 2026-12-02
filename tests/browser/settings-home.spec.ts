@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("home says what the app does and keeps every way in at every width", async ({ page }) => {
-  await expect(page.getByText("Draft and lineup help for Sleeper. The app stores its data on this device; Assistant requests go through your Codex or Claude Code account.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Draft and lineup help for Sleeper. The app stores its data on this device; Assistant requests go through your Codex, Claude Code, or Antigravity account.", { exact: true })).toBeVisible();
   for (const name of ["Find leagues", "Paste a league URL", "Paste a draft ID", "Try a demo draft"]) {
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   }

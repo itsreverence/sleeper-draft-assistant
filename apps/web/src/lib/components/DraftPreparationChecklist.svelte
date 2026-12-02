@@ -521,7 +521,7 @@
   <p class="purpose">
     {readiness.aiConfigured
       ? `Draft strategy and follow-up questions will use your local ${providerStatus?.label ?? "Assistant"} login.`
-      : "Required for recommendations and draft questions. It runs on your local Codex or Claude Code CLI, which must be installed and signed in on this computer."}
+      : "Required for recommendations and draft questions. It runs on your local Codex, Claude Code, or Antigravity CLI, which must be installed and signed in on this computer."}
   </p>
   {#if assistantNeedsAttention && providerStatus?.detail}
     <p class="callout callout-danger" role="alert"><Icon name="alert" size={15} />{providerStatus.detail}</p>
