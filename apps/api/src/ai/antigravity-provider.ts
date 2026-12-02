@@ -62,6 +62,17 @@ export function antigravityAgentFile(policy: AntigravityRunPolicy, instructions:
   ].join("\n");
 }
 
+// agy lazy-loads MCP tool schemas from disk, and the isolated agent denies
+// read_file(*). Inline the session's app tool schemas so the model never has to
+// guess argument shapes when calling sleeper_fantasy tools.
+export function antigravityToolInstructions(tools: readonly AiTool[]): string {
+  if (!tools.length) return "";
+  return [
+    `Available MCP tools on server "${MCP_SERVER_NAME}" (call via call_mcp_tool with ServerName="${MCP_SERVER_NAME}"):`,
+    ...tools.map((tool) => `- ${tool.definition.name}: ${tool.definition.description}\n  Arguments JSON schema: ${JSON.stringify(tool.definition.inputSchema)}`),
+  ].join("\n");
+}
+
 // Prompts travel over stdin, which keeps league data out of process listings
 // and avoids command-line length limits.
 export function antigravityRunArgs(run: { model: string; agent: string; settingsPath: string; jsonSchema?: string }): string[] {
@@ -464,7 +475,10 @@ export class AntigravityProvider implements AiProvider {
     }
     let workspace: AntigravityWorkspace | undefined;
     try {
-      workspace = createAntigravityWorkspace(policy, mainBaseInstructions(this.webSearch), readUserMcpServerNames(this.userMcpConfigPath), (filePath) => server.writeAntigravityConfigFile(filePath));
+      server.setTools(tools);
+      const toolDocs = policy.appTools ? antigravityToolInstructions(tools) : "";
+      const instructions = toolDocs ? `${mainBaseInstructions(this.webSearch)}\n\n${toolDocs}` : mainBaseInstructions(this.webSearch);
+      workspace = createAntigravityWorkspace(policy, instructions, readUserMcpServerNames(this.userMcpConfigPath), (filePath) => server.writeAntigravityConfigFile(filePath));
       const args = antigravityRunArgs({ model: this.model, agent: policy.agent, settingsPath: workspace.settingsPath, jsonSchema });
       const process = new AntigravityStreamProcess(this.spawnAntigravity(args, workspace.cwd), policy);
       return { process, tools: server, workspace, toolNames: toolNamesKey(tools) };

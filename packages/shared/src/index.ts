@@ -242,7 +242,7 @@ export const CodexServiceTierSchema = z.enum(["default", "fast"]);
 export type CodexServiceTier = z.infer<typeof CodexServiceTierSchema>;
 export const DEFAULT_CLAUDE_MODEL = "sonnet";
 export const CLAUDE_EXECUTABLE_REFERENCE_MESSAGE = "Enter claude or a path ending in claude, claude.exe, or claude.cmd.";
-export const DEFAULT_ANTIGRAVITY_MODEL = "gemini-4-neon-medium";
+export const DEFAULT_ANTIGRAVITY_MODEL = "gemini-4-neon-low";
 export const ANTIGRAVITY_EXECUTABLE_REFERENCE_MESSAGE = "Enter agy or a path ending in agy, agy.exe, or agy.cmd.";
 
 export const AppSettingsSchema = z.object({

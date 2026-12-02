@@ -111,13 +111,13 @@ The executable setting accepts `agy`, `agy.exe`, `agy.cmd`, or a full path endin
 
 On Windows, a bare `agy` or `agy.exe` resolves to `agy.exe` on the PATH, then `%LOCALAPPDATA%\agy\bin\agy.exe`, then `%USERPROFILE%\.local\bin\agy.exe`. The backend rejects `.cmd` wrappers and never runs `cmd.exe`.
 
-The model setting accepts any model name that `agy models` lists for the signed-in account. `gemini-4-neon-medium` is the default. Settings suggests `gemini-4-hydrogen-medium`, `gemini-4-carbon-medium`, `gemini-4-neon-medium`, and `gemini-4-neon-high`. Antigravity keeps its own Web search and response timeout settings.
+The model setting accepts any model name that `agy models` lists for the signed-in account. `gemini-4-neon-low` is the default for live-draft responsiveness inside the 60-second response timeout. Settings suggests `gemini-4-hydrogen-medium`, `gemini-4-neon-low`, `gemini-4-neon-medium`, and `gemini-4-neon-high`; higher reasoning tiers such as Medium or High may need a longer response timeout. Antigravity keeps its own Web search and response timeout settings.
 
 Development defaults are optional:
 
 ```bash
 SLEEPER_AI_PROVIDER=antigravity \
-SLEEPER_AI_ANTIGRAVITY_MODEL=gemini-4-neon-medium \
+SLEEPER_AI_ANTIGRAVITY_MODEL=gemini-4-neon-low \
 SLEEPER_AI_ANTIGRAVITY_TIMEOUT_MS=60000 \
 ANTIGRAVITY_BIN=/path/to/agy \
 npm run dev
@@ -129,7 +129,7 @@ Antigravity installation, sign-in, model availability, subscription requirements
 
 Every run starts `agy` with stream-json input and output, `--agent`, `--disable-slash-commands`, and `--settings`. The prompt travels over stdin. Each run gets its own private temporary directory:
 
-- The workspace holds `.agents/agents/<agent>.md`, a custom agent with `mainAgent: true`, `subagent: false`, `commandExecutionPolicy: off`, and an explicit `tools` list. A `tools` list replaces agy's built-in toolset.
+- The workspace holds `.agents/agents/<agent>.md`, a custom agent with `mainAgent: true`, `subagent: false`, `commandExecutionPolicy: off`, and an explicit `tools` list. A `tools` list replaces agy's built-in toolset. For conversation and strategy runs, the agent instructions also inline the registered `sleeper_fantasy` tool descriptions and JSON input schemas because agy lazy-loads MCP schemas from disk and the isolated agent denies `read_file(*)`.
 - Conversation and strategy workspaces also hold `.agents/mcp_config.json`, an owner-only file that points `sleeper_fantasy` at the app's loopback MCP server with its bearer token.
 - A settings file beside the workspace sets `disableSlashCommands`, turns off `allowNonWorkspaceAccess`, and denies `command(*)`, `read_file(*)`, `write_file(*)`, `read_url(*)`, `execute_url(*)`, and `download_url(*)`.
 

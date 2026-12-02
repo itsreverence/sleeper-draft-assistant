@@ -16,7 +16,7 @@ const adp = { source: "fantasypros", market: "Sleeper", season: "2026", rowsPars
 const settings: AppSettings = {
   aiProvider: "codex-app-server", codexBin: "codex", codexModel: "gpt-5.6-terra", codexServiceTier: "fast", codexWebSearch: true,
   codexTimeoutMs: 60000, claudeBin: "claude", claudeModel: "sonnet", claudeWebSearch: true, claudeTimeoutMs: 60000,
-  antigravityBin: "agy", antigravityModel: "gemini-4-neon-medium", antigravityWebSearch: true, antigravityTimeoutMs: 60000,
+  antigravityBin: "agy", antigravityModel: "gemini-4-neon-low", antigravityWebSearch: true, antigravityTimeoutMs: 60000,
   automaticAiAudit: "off", aiSetupAcknowledged: true,
 };
 const assistantReady = { id: "codex-app-server", label: "Codex", configured: true, availability: "available" } as const;

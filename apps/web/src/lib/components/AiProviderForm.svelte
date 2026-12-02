@@ -178,7 +178,7 @@
         <input class="input" bind:value={antigravityModel} type="text" list="antigravity-model-options" placeholder={DEFAULT_ANTIGRAVITY_MODEL} />
         <datalist id="antigravity-model-options">
           <option value="gemini-4-hydrogen-medium">Gemini 4 Hydrogen (Medium)</option>
-          <option value="gemini-4-carbon-medium">Gemini 4 Carbon (Medium)</option>
+          <option value="gemini-4-neon-low">Gemini 4 Neon (Low)</option>
           <option value="gemini-4-neon-medium">Gemini 4 Neon (Medium)</option>
           <option value="gemini-4-neon-high">Gemini 4 Neon (High)</option>
         </datalist>
@@ -188,7 +188,7 @@
         <input class="input" bind:value={antigravityTimeoutMs} type="number" min="5000" max="300000" step="1000" />
       </label>
     </div>
-    <p class="form-note">Gemini 4 Neon (Medium) is the default. Run <code>agy models</code> to see every model your account can use. Usage counts against your Antigravity plan or Gemini API key under Google's terms.</p>
+    <p class="form-note">Gemini 4 Neon (Low) is the default for live-draft speed. Higher reasoning tiers such as Medium or High may need a longer response timeout. Run <code>agy models</code> to see every model your account can use. Usage counts against your Antigravity plan or Gemini API key under Google's terms.</p>
     {@render webSearchControl(antigravityWebSearch, (checked) => (antigravityWebSearch = checked))}
   {:else}
     <p class="form-note">Assistant recommendations and questions are disabled.</p>

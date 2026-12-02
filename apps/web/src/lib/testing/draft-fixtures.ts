@@ -29,7 +29,7 @@ export function createAppSettingsFixture(overrides: Partial<AppSettings> = {}): 
     claudeWebSearch: true,
     claudeTimeoutMs: 60_000,
     antigravityBin: "agy",
-    antigravityModel: "gemini-4-neon-medium",
+    antigravityModel: "gemini-4-neon-low",
     antigravityWebSearch: true,
     antigravityTimeoutMs: 60_000,
     automaticAiAudit: "off",

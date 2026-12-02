@@ -56,7 +56,7 @@ describe("Assistant settings", () => {
       claudeWebSearch: true,
       claudeTimeoutMs: 60000,
       antigravityBin: "agy",
-      antigravityModel: "gemini-4-neon-medium",
+      antigravityModel: "gemini-4-neon-low",
       antigravityWebSearch: true,
       antigravityTimeoutMs: 60000,
       automaticAiAudit: settings.automaticAiAudit,

@@ -84,7 +84,7 @@ A local Assistant provider, Codex, Claude Code, or Antigravity, is required for 
 
 The Codex integration runs a locally installed Codex CLI through `codex app-server`. The Claude Code integration runs a locally installed `claude` CLI signed in with `claude auth login`, with only the app's read-only tools enabled. The Antigravity integration runs a locally installed `agy` CLI as a custom workspace agent with only the app's read-only tools. Provider communication stays in the local API process rather than the renderer. No provider credentials are stored by Sleeper Draft Assistant.
 
-For Codex, Fast responses are enabled by default for lower live-draft latency and can be disabled in Settings. On GPT-5.6, Fast uses 2.5× ChatGPT credits. Claude Code defaults to the `sonnet` model alias, and Antigravity defaults to `gemini-4-neon-medium`.
+For Codex, Fast responses are enabled by default for lower live-draft latency and can be disabled in Settings. On GPT-5.6, Fast uses 2.5× ChatGPT credits. Claude Code defaults to the `sonnet` model alias, and Antigravity defaults to `gemini-4-neon-low`.
 
 See [AI providers](docs/AI_PROVIDERS.md) for setup and limitations.
 

@@ -78,8 +78,8 @@ describe("AI provider form", () => {
     expect(screen.getByText("GEMINI_API_KEY")).toBeTruthy();
     expect(screen.getByText(/never reads or stores your credentials/)).toBeTruthy();
     const models = [...document.querySelectorAll("#antigravity-model-options option")].map((option) => (option as HTMLOptionElement).value);
-    expect(models).toEqual(["gemini-4-hydrogen-medium", "gemini-4-carbon-medium", "gemini-4-neon-medium", "gemini-4-neon-high"]);
-    expect((screen.getByLabelText(/^Model/) as HTMLInputElement).value).toBe("gemini-4-neon-medium");
+    expect(models).toEqual(["gemini-4-hydrogen-medium", "gemini-4-neon-low", "gemini-4-neon-medium", "gemini-4-neon-high"]);
+    expect((screen.getByLabelText(/^Model/) as HTMLInputElement).value).toBe("gemini-4-neon-low");
 
     await fireEvent.input(screen.getByLabelText("agy command or path"), { target: { value: "  /opt/agy  " } });
     await fireEvent.input(screen.getByLabelText(/^Model/), { target: { value: "gemini-4-neon-high" } });

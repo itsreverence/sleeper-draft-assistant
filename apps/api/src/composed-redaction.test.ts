@@ -133,7 +133,7 @@ describe("composed API response redaction", () => {
     });
     expect(reset.status).toBe(200);
     expect((await reset.json()).settings).toMatchObject({
-      aiProvider: "codex-app-server", antigravityBin: "agy", antigravityModel: "gemini-4-neon-medium", antigravityWebSearch: true, antigravityTimeoutMs: 60000,
+      aiProvider: "codex-app-server", antigravityBin: "agy", antigravityModel: "gemini-4-neon-low", antigravityWebSearch: true, antigravityTimeoutMs: 60000,
     });
   });
 

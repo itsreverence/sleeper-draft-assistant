@@ -104,7 +104,7 @@ class FakeAgy extends EventEmitter {
   kill() { this.killed = true; this.exit(null, "SIGTERM"); return true; }
 }
 
-const MODELS = "Fetching available models...\ngemini-4-neon-medium\tGemini 4 Neon (Medium)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n";
+const MODELS = "Fetching available models...\ngemini-4-neon-low\tGemini 4 Neon (Low)\ngemini-4-neon-medium\tGemini 4 Neon (Medium)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n";
 
 function fakeSpawn(onTurn: (proc: FakeAgy, turn: UserTurn) => void | Promise<void>, models: (proc: FakeAgy) => void = () => undefined) {
   const processes: FakeAgy[] = [];
@@ -185,7 +185,7 @@ describe("Antigravity status", () => {
     const antigravityBin = tempPath("agy");
     writeFileSync(antigravityBin, `#!${process.execPath}
 const leaked = ["SLEEPER_AI_API_TOKEN", "VITE_SLEEPER_AI_API_TOKEN", "ANTIGRAVITY_CSRF_TOKEN", "ANTIGRAVITY_LS_ADDRESS"].some((name) => process.env[name]);
-if (!leaked && process.env.GEMINI_API_KEY === "kept" && process.argv.slice(2).join(" ") === "models") process.stdout.write("gemini-4-neon-medium\\tGemini 4 Neon (Medium)\\n");
+if (!leaked && process.env.GEMINI_API_KEY === "kept" && process.argv.slice(2).join(" ") === "models") process.stdout.write("gemini-4-neon-low\\tGemini 4 Neon (Low)\\n");
 `);
     chmodSync(antigravityBin, 0o700);
     for (const name of ["SLEEPER_AI_API_TOKEN", "VITE_SLEEPER_AI_API_TOKEN", "ANTIGRAVITY_CSRF_TOKEN", "ANTIGRAVITY_LS_ADDRESS"]) vi.stubEnv(name, "private-value");
@@ -302,6 +302,9 @@ describe("Antigravity conversations", () => {
     const agent = proc.agentFile();
     expect(agent).toMatch(/^---\nname: sleeper-assistant\ndescription: .+\ntools: \[\]\nmainAgent: true\nsubagent: false\ncommandExecutionPolicy: off\n---\n/);
     expect(agent).toContain("check_player_news");
+    expect(agent).toContain('Available MCP tools on server "sleeper_fantasy"');
+    expect(agent).toContain("search_available_players");
+    expect(agent).toContain('"positions"');
     const config = proc.mcpConfig();
     expect(Object.keys(config.mcpServers)).toEqual(["sleeper_fantasy"]);
     expect(config.mcpServers.sleeper_fantasy?.serverUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
@@ -322,7 +325,7 @@ describe("Antigravity conversations", () => {
     const fake = fakeSpawn(async (proc, turn) => {
       if (turn.index === 0) {
         proc.init();
-        const result = await proc.callTool("search_available_players", { position: "RB", limit: 2 });
+        const result = await proc.callTool("search_available_players", { positions: ["RB"], limit: 2 });
         toolResults.push(result.content[0]!.text);
       }
       proc.reply(`Answer ${turn.index + 1}`);
