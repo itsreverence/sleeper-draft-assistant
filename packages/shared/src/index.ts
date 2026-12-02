@@ -84,11 +84,11 @@ export const RankingImportRequestSchema = z.object({
 });
 export type RankingImportRequest = z.infer<typeof RankingImportRequestSchema>;
 
-export const AiProviderIdSchema = z.enum(["noop", "codex-app-server", "claude-code"]);
+export const AiProviderIdSchema = z.enum(["noop", "codex-app-server", "claude-code", "antigravity"]);
 export type AiProviderId = z.infer<typeof AiProviderIdSchema>;
 
 export function isLiveAiProvider(id: AiProviderId | null | undefined): boolean {
-  return id === "codex-app-server" || id === "claude-code";
+  return id === "codex-app-server" || id === "claude-code" || id === "antigravity";
 }
 export const AutomaticAiAuditModeSchema = z.enum(["off", "on_turn", "on_deck"]);
 export type AutomaticAiAuditMode = z.infer<typeof AutomaticAiAuditModeSchema>;
@@ -231,12 +231,19 @@ export function isClaudeExecutableReference(value: string): boolean {
   return name === "claude" || name === "claude.exe" || name === "claude.cmd";
 }
 
+export function isAntigravityExecutableReference(value: string): boolean {
+  const name = executableName(value);
+  return name === "agy" || name === "agy.exe" || name === "agy.cmd";
+}
+
 export const DEFAULT_CODEX_MODEL = "gpt-5.6-terra";
 export const CODEX_EXECUTABLE_REFERENCE_MESSAGE = "Enter codex or a path ending in codex, codex.exe, or codex.cmd.";
 export const CodexServiceTierSchema = z.enum(["default", "fast"]);
 export type CodexServiceTier = z.infer<typeof CodexServiceTierSchema>;
 export const DEFAULT_CLAUDE_MODEL = "sonnet";
 export const CLAUDE_EXECUTABLE_REFERENCE_MESSAGE = "Enter claude or a path ending in claude, claude.exe, or claude.cmd.";
+export const DEFAULT_ANTIGRAVITY_MODEL = "gemini-4-neon-medium";
+export const ANTIGRAVITY_EXECUTABLE_REFERENCE_MESSAGE = "Enter agy or a path ending in agy, agy.exe, or agy.cmd.";
 
 export const AppSettingsSchema = z.object({
   aiProvider: AiProviderIdSchema.default("noop"),
@@ -253,13 +260,26 @@ export const AppSettingsSchema = z.object({
   claudeModel: z.string().trim().min(1).default(DEFAULT_CLAUDE_MODEL),
   claudeWebSearch: z.boolean().default(true),
   claudeTimeoutMs: z.number().int().min(5_000).max(300_000).default(60_000),
+  antigravityBin: z.string().trim().min(1).max(4_096).refine(isAntigravityExecutableReference, {
+    error: ANTIGRAVITY_EXECUTABLE_REFERENCE_MESSAGE,
+  }).default("agy"),
+  antigravityModel: z.string().trim().min(1).default(DEFAULT_ANTIGRAVITY_MODEL),
+  antigravityWebSearch: z.boolean().default(true),
+  antigravityTimeoutMs: z.number().int().min(5_000).max(300_000).default(60_000),
   automaticAiAudit: AutomaticAiAuditModeSchema.default("off"),
   aiSetupAcknowledged: z.boolean().default(false),
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
-export function activeAiWebSearch(settings: { aiProvider: AiProviderId; codexWebSearch: boolean; claudeWebSearch: boolean }): boolean {
-  return settings.aiProvider === "claude-code" ? settings.claudeWebSearch : settings.codexWebSearch;
+export function activeAiWebSearch(settings: {
+  aiProvider: AiProviderId;
+  codexWebSearch: boolean;
+  claudeWebSearch: boolean;
+  antigravityWebSearch: boolean;
+}): boolean {
+  if (settings.aiProvider === "claude-code") return settings.claudeWebSearch;
+  if (settings.aiProvider === "antigravity") return settings.antigravityWebSearch;
+  return settings.codexWebSearch;
 }
 
 export const AppSettingsUpdateSchema = z.object({
@@ -273,6 +293,10 @@ export const AppSettingsUpdateSchema = z.object({
   claudeModel: AppSettingsSchema.shape.claudeModel.unwrap().optional(),
   claudeWebSearch: AppSettingsSchema.shape.claudeWebSearch.unwrap().optional(),
   claudeTimeoutMs: AppSettingsSchema.shape.claudeTimeoutMs.unwrap().optional(),
+  antigravityBin: AppSettingsSchema.shape.antigravityBin.unwrap().optional(),
+  antigravityModel: AppSettingsSchema.shape.antigravityModel.unwrap().optional(),
+  antigravityWebSearch: AppSettingsSchema.shape.antigravityWebSearch.unwrap().optional(),
+  antigravityTimeoutMs: AppSettingsSchema.shape.antigravityTimeoutMs.unwrap().optional(),
   automaticAiAudit: AppSettingsSchema.shape.automaticAiAudit.unwrap().optional(),
   aiSetupAcknowledged: AppSettingsSchema.shape.aiSetupAcknowledged.unwrap().optional(),
 } satisfies Record<keyof typeof AppSettingsSchema.shape, z.ZodOptional>);

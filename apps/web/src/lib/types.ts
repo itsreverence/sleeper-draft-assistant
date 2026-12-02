@@ -230,6 +230,10 @@ export type DiagnosticsPayload = {
     claudeModel: string;
     claudeWebSearch: boolean;
     claudeTimeoutMs: number;
+    antigravityBinConfigured?: boolean;
+    antigravityModel?: string;
+    antigravityWebSearch?: boolean;
+    antigravityTimeoutMs?: number;
   };
   storage: {
     sqliteStorage: boolean;

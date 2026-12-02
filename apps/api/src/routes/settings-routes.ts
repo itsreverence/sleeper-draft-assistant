@@ -1,7 +1,11 @@
 import { Hono } from "hono";
 import { ZodError } from "zod";
 
-import { CLAUDE_EXECUTABLE_REFERENCE_MESSAGE, CODEX_EXECUTABLE_REFERENCE_MESSAGE } from "@sleeper-draft-assistant/shared";
+import {
+  ANTIGRAVITY_EXECUTABLE_REFERENCE_MESSAGE,
+  CLAUDE_EXECUTABLE_REFERENCE_MESSAGE,
+  CODEX_EXECUTABLE_REFERENCE_MESSAGE,
+} from "@sleeper-draft-assistant/shared";
 
 import type { AiProviderManager } from "../ai/provider-factory";
 import type { SettingsStore } from "../settings-store";
@@ -14,6 +18,12 @@ type SettingsRouteDependencies = {
   getSettingsStore(): SettingsStore;
   handleRouteError: RouteErrorHandler;
 };
+
+const executableReferenceMessages = new Map<PropertyKey | undefined, string>([
+  ["codexBin", CODEX_EXECUTABLE_REFERENCE_MESSAGE],
+  ["claudeBin", CLAUDE_EXECUTABLE_REFERENCE_MESSAGE],
+  ["antigravityBin", ANTIGRAVITY_EXECUTABLE_REFERENCE_MESSAGE],
+]);
 
 export function registerSettingsRoutes(app: Hono, dependencies: SettingsRouteDependencies): void {
   app.get("/settings", (c) => c.json(dependencies.getSettingsStore().get()));
@@ -29,9 +39,10 @@ export function registerSettingsRoutes(app: Hono, dependencies: SettingsRouteDep
       return c.json(settings);
     } catch (error) {
       if (error instanceof ZodError) {
-        const field = error.issues.find((issue) => issue.path[0] === "codexBin" || issue.path[0] === "claudeBin")?.path[0];
-        if (field === "codexBin") return c.json({ error: CODEX_EXECUTABLE_REFERENCE_MESSAGE }, 400);
-        if (field === "claudeBin") return c.json({ error: CLAUDE_EXECUTABLE_REFERENCE_MESSAGE }, 400);
+        for (const issue of error.issues) {
+          const message = executableReferenceMessages.get(issue.path[0]);
+          if (message) return c.json({ error: message }, 400);
+        }
       }
       return dependencies.handleRouteError(c, error);
     }

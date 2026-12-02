@@ -96,6 +96,47 @@ describe("composed API response redaction", () => {
     });
   });
 
+  it("redacts a configured Antigravity path from both diagnostic exports and resets Antigravity defaults", async () => {
+    const antigravityBin = path.join(directory, privatePathSegment, "agy");
+    const json = { ...headers, "Content-Type": "application/json" };
+    const saved = await app.request("/settings", {
+      method: "PUT", headers: json,
+      body: JSON.stringify({
+        aiProvider: "antigravity", antigravityBin, antigravityModel: "gemini-4-neon-high", antigravityWebSearch: false, antigravityTimeoutMs: 90000,
+      }),
+    });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ aiProvider: "antigravity", antigravityBin });
+
+    for (const route of ["/diagnostics", "/data/support-report"]) {
+      const response = await app.request(route, { headers });
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      const parsed = JSON.parse(body);
+      expect((parsed.diagnostics ?? parsed).settings).toMatchObject({
+        aiProvider: "antigravity",
+        antigravityBinConfigured: true,
+        antigravityModel: "gemini-4-neon-high",
+        antigravityWebSearch: false,
+        antigravityTimeoutMs: 90000,
+      });
+      for (const privateValue of [capabilityToken, privatePathSegment, directory, antigravityBin, codexBin]) {
+        expect(body).not.toContain(privateValue);
+      }
+      if (route === "/data/support-report") {
+        expect(parsed.provider).toEqual({ id: "antigravity", model: "gemini-4-neon-high", timeoutMs: 90000 });
+      }
+    }
+
+    const reset = await app.request("/data/reset", {
+      method: "POST", headers: json, body: JSON.stringify({ confirmation: "DELETE ALL LOCAL DATA" }),
+    });
+    expect(reset.status).toBe(200);
+    expect((await reset.json()).settings).toMatchObject({
+      aiProvider: "codex-app-server", antigravityBin: "agy", antigravityModel: "gemini-4-neon-medium", antigravityWebSearch: true, antigravityTimeoutMs: 60000,
+    });
+  });
+
   it("copies only news categories, counts and elapsed time into diagnostics and support reports", async () => {
     const { createPlayerNewsTool } = await import("./ai/player-news");
     const { AiProviderManager } = await import("./ai/provider-factory");

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { DEFAULT_CLAUDE_MODEL, DEFAULT_CODEX_MODEL, isLiveAiProvider } from "@sleeper-draft-assistant/shared";
+  import { DEFAULT_ANTIGRAVITY_MODEL, DEFAULT_CLAUDE_MODEL, DEFAULT_CODEX_MODEL, isLiveAiProvider } from "@sleeper-draft-assistant/shared";
   import type { AiProviderStatus, AppSettings } from "../types";
   import { aiProviderAvailability } from "../types";
 
@@ -67,6 +67,10 @@
       claudeModel: claudeModel.trim() || DEFAULT_CLAUDE_MODEL,
       claudeWebSearch,
       claudeTimeoutMs: Number(claudeTimeoutMs),
+      antigravityBin: settings?.antigravityBin ?? "agy",
+      antigravityModel: settings?.antigravityModel ?? DEFAULT_ANTIGRAVITY_MODEL,
+      antigravityWebSearch: settings?.antigravityWebSearch ?? true,
+      antigravityTimeoutMs: settings?.antigravityTimeoutMs ?? 60000,
       automaticAiAudit: settings?.automaticAiAudit ?? "off",
       aiSetupAcknowledged: true,
     });
