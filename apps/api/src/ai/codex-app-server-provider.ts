@@ -1,6 +1,6 @@
 import { createTeamTools } from "./team-tools";
 import { AiRequestSupersededError } from "./types";
-import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -13,7 +13,7 @@ import { buildDraftManagerPrompt, buildDraftStrategyPrompt, buildTeamManagerProm
 import { AiProviderUnavailableError, toAiProviderUnavailableError } from "./provider-errors";
 import { appendNewsSources, createPlayerNewsTool, NewsLookupError, newsDomains, PLAYER_NEWS_LOOKUP_LIMIT, type NewsPlayer } from "./player-news";
 import type { NewsLookupDiagnostic } from "./types";
-import { AiOperationQueue, draftThreadScope, instrumentTurnTools, mainBaseInstructions, newsHistory, newsLookupBudgetMs, parseAiDraftDecision, parseDraftQuestionAnswer, RESEARCH_BASE_INSTRUCTIONS, teamNewsPlayers, teamThreadScope, timingHistory, turnPrompt } from "./provider-runtime";
+import { AiOperationQueue, draftThreadScope, findFirstWindowsCommand, instrumentTurnTools, mainBaseInstructions, newsHistory, newsLookupBudgetMs, parseAiDraftDecision, parseDraftQuestionAnswer, RESEARCH_BASE_INSTRUCTIONS, teamNewsPlayers, teamThreadScope, timingHistory, turnPrompt } from "./provider-runtime";
 
 export { parseAiDraftDecision, parseDraftQuestionAnswer } from "./provider-runtime";
 
@@ -771,21 +771,6 @@ function resolveNpmCodexLauncher(
     command: nodeExecutable,
     args: [codexScript],
   };
-}
-
-function findFirstWindowsCommand(command: string): string | null {
-  try {
-    const output = execFileSync("where.exe", [command], {
-      encoding: "utf8",
-      windowsHide: true,
-    });
-    return output
-      .split(/\r?\n/)
-      .map((entry) => entry.trim())
-      .find(Boolean) ?? null;
-  } catch {
-    return null;
-  }
 }
 
 function getNestedString(value: unknown, path: string[]): string | null {

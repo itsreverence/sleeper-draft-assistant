@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,7 +11,7 @@ import { LocalMcpToolServer, MCP_SERVER_NAME, MCP_TOOL_PREFIX, mcpToolName, writ
 import { appendNewsSources, createPlayerNewsTool, NewsLookupError, PLAYER_NEWS_LOOKUP_LIMIT, type NewsPlayer } from "./player-news";
 import { buildDraftManagerPrompt, buildDraftStrategyPrompt, buildTeamManagerPrompt } from "./prompt";
 import { claudeIsolationFailure, localCliFailure, toAiProviderUnavailableError } from "./provider-errors";
-import { AiOperationQueue, draftThreadScope, instrumentTurnTools, mainBaseInstructions, newsHistory, newsLookupBudgetMs, parseAiDraftDecision, parseDraftQuestionAnswer, RESEARCH_BASE_INSTRUCTIONS, teamNewsPlayers, teamThreadScope, timingHistory, turnPrompt, validateAiDraftDecision } from "./provider-runtime";
+import { AiOperationQueue, draftThreadScope, findFirstWindowsCommand, instrumentTurnTools, mainBaseInstructions, newsHistory, newsLookupBudgetMs, parseAiDraftDecision, parseDraftQuestionAnswer, RESEARCH_BASE_INSTRUCTIONS, teamNewsPlayers, teamThreadScope, timingHistory, turnPrompt, TurnDeadline, validateAiDraftDecision } from "./provider-runtime";
 import { createTeamTools } from "./team-tools";
 import { AiRequestSupersededError, type AiAnswer, type AiDraftStrategy, type AiProvider, type AiProviderStatus, type AiRequestOptions, type AiTiming, type AiTool, type DraftQuestionContext, type DraftStrategyContext, type NewsLookupDiagnostic, type TeamAiContext } from "./types";
 
@@ -158,41 +158,6 @@ export class ClaudeStreamProcess {
       text: typeof event.result === "string" ? event.result : turn.texts.join(""),
       ...(event.structured_output === undefined ? {} : { structuredOutput: event.structured_output }),
     });
-  }
-}
-
-// The generation clock pauses while app tools run; a wall-clock bound still
-// covers tool waits.
-class TurnDeadline {
-  private remaining: number;
-  private resumedAt = performance.now();
-  private waiting = 0;
-  private done = false;
-  private activeTimer: ReturnType<typeof setTimeout>;
-  private readonly wallTimer: ReturnType<typeof setTimeout>;
-
-  constructor(timeoutMs: number, toolWaitMs: number, private readonly expire: () => void) {
-    this.remaining = timeoutMs;
-    this.activeTimer = setTimeout(expire, timeoutMs);
-    this.wallTimer = setTimeout(expire, timeoutMs + toolWaitMs);
-  }
-
-  pause() {
-    if (this.done || this.waiting++ > 0) return;
-    clearTimeout(this.activeTimer);
-    this.remaining -= performance.now() - this.resumedAt;
-  }
-
-  resume() {
-    if (this.done || --this.waiting > 0) return;
-    this.resumedAt = performance.now();
-    this.activeTimer = setTimeout(this.expire, Math.max(1, this.remaining));
-  }
-
-  clear() {
-    this.done = true;
-    clearTimeout(this.activeTimer);
-    clearTimeout(this.wallTimer);
   }
 }
 
@@ -571,15 +536,4 @@ function resolveNpmClaudeLauncher(cmdLauncher: string, lookup: WindowsClaudeLook
   const nodeExecutable = lookup.findCommand("node.exe");
   if (!nodeExecutable) throw new Error("Windows could not locate node.exe required by the npm Claude Code launcher.");
   return { command: nodeExecutable, args: [cliScript] };
-}
-
-function findFirstWindowsCommand(command: string): string | null {
-  try {
-    return execFileSync("where.exe", [command], { encoding: "utf8", windowsHide: true })
-      .split(/\r?\n/)
-      .map((entry) => entry.trim())
-      .find(Boolean) ?? null;
-  } catch {
-    return null;
-  }
 }
