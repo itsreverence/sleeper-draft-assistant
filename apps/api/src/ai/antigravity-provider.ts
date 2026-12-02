@@ -18,7 +18,7 @@ import { AiRequestSupersededError, type AiAnswer, type AiDraftStrategy, type AiP
 // toolset, and the init event lists every built-in tool regardless, so the app
 // checks each tool step instead. App tools run as call_mcp_tool steps, and the
 // structured-output `finish` call is a step type of its own.
-type AntigravityRunPolicy = {
+export type AntigravityRunPolicy = {
   agent: string;
   description: string;
   agentTools: readonly string[];
@@ -240,11 +240,11 @@ export class AntigravityStreamProcess {
   }
 }
 
-type AntigravityWorkspace = { cwd: string; settingsPath: string; remove(): void };
+export type AntigravityWorkspace = { cwd: string; settingsPath: string; remove(): void };
 
 // Each run gets a private directory: the agent definition and, for app tools,
 // the MCP config live in its workspace, and the settings file sits beside it.
-function createWorkspace(
+export function createAntigravityWorkspace(
   policy: AntigravityRunPolicy,
   instructions: string,
   userMcpServers: readonly string[],
@@ -464,7 +464,7 @@ export class AntigravityProvider implements AiProvider {
     }
     let workspace: AntigravityWorkspace | undefined;
     try {
-      workspace = createWorkspace(policy, mainBaseInstructions(this.webSearch), readUserMcpServerNames(this.userMcpConfigPath), (filePath) => server.writeAntigravityConfigFile(filePath));
+      workspace = createAntigravityWorkspace(policy, mainBaseInstructions(this.webSearch), readUserMcpServerNames(this.userMcpConfigPath), (filePath) => server.writeAntigravityConfigFile(filePath));
       const args = antigravityRunArgs({ model: this.model, agent: policy.agent, settingsPath: workspace.settingsPath, jsonSchema });
       const process = new AntigravityStreamProcess(this.spawnAntigravity(args, workspace.cwd), policy);
       return { process, tools: server, workspace, toolNames: toolNamesKey(tools) };
@@ -496,7 +496,7 @@ export class AntigravityProvider implements AiProvider {
   private async lookupNews(prompt: string, isActive: () => boolean): Promise<string> {
     if (!this.webSearch || this.closed || !isActive()) throw new NewsLookupError("cancelled");
     const policy = ANTIGRAVITY_RUN_POLICIES.research;
-    const workspace = createWorkspace(policy, RESEARCH_BASE_INSTRUCTIONS, []);
+    const workspace = createAntigravityWorkspace(policy, RESEARCH_BASE_INSTRUCTIONS, []);
     let stopped: "timeout" | "cancelled" | null = null;
     let research: AntigravityStreamProcess | null = null;
     const stop = (reason: "timeout" | "cancelled") => { stopped ??= reason; research?.close(); };
