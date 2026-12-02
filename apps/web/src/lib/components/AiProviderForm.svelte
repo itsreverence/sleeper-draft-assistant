@@ -131,7 +131,7 @@
     </label>
     {@render webSearchControl(codexWebSearch, (checked) => (codexWebSearch = checked))}
   {:else if aiProvider === "claude-code"}
-    <p class="form-note">The Assistant runs on your local Claude Code CLI. Install Claude Code and run <code>claude auth login</code> once on this computer. The app reuses a local Claude Code session for each draft or team until you close it.</p>
+    <p class="form-note">The Assistant runs on your unmodified local Claude Code CLI. Install Claude Code and authenticate with <code>ANTHROPIC_API_KEY</code> (pay-as-you-go API billing) or <code>claude auth login</code>. The app never reads or stores your credentials and reuses a local session for each draft or team until you close it.</p>
     <div class="provider-fields">
       <label class="field">
         <span>Claude Code command or path</span>
@@ -151,7 +151,7 @@
         <input class="input" bind:value={claudeTimeoutMs} type="number" min="5000" max="300000" step="1000" />
       </label>
     </div>
-    <p class="form-note">Sonnet is the balanced default. Haiku answers fastest; Opus offers the most capability. Usage counts against your Claude plan.</p>
+    <p class="form-note">Sonnet is the balanced default. Haiku answers fastest; Opus offers the most capability. Usage is billed through your configured Anthropic API key or local Claude Code account under Anthropic's terms.</p>
     {@render webSearchControl(claudeWebSearch, (checked) => (claudeWebSearch = checked))}
   {:else}
     <p class="form-note">Assistant recommendations and questions are disabled.</p>

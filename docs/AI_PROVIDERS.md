@@ -44,12 +44,12 @@ If Codex previously worked but cannot start, update the CLI and run `codex login
 
 Claude Code is the second supported provider. It runs the user's installed `claude` CLI as local subprocesses and gives it the app's read-only fantasy tools through a loopback MCP server.
 
-1. Install Claude Code through its official instructions.
-2. Run `claude auth login` separately.
+1. Install the official, unmodified Claude Code CLI through its official instructions.
+2. Authenticate Claude Code separately using `ANTHROPIC_API_KEY` (pay-as-you-go Console API billing, recommended under Anthropic's third-party app terms), another supported Claude Code provider (Bedrock, Vertex, or Foundry), or your local `claude auth login`.
 3. Open app **Settings**.
 4. Select **Claude Code (local)** and save.
 
-The app checks readiness with `claude auth status` and reads only its `loggedIn` field. It never stores or shows the account details that command prints. Known missing-CLI, login, model, timeout, and isolation failures return short recovery guidance that points to `claude auth status` and `claude auth login`, without local paths or raw CLI output.
+The app never reads, stores, or proxies OAuth tokens and never disables Claude Code's built-in authentication methods. It checks readiness with `claude auth status` (which returns `loggedIn: true` for both `ANTHROPIC_API_KEY` and `claude auth login`) and reads only its `loggedIn` field. It never stores or shows the account details that command prints. Known missing-CLI, login, model, timeout, and isolation failures return short recovery guidance that points to `claude auth status` and `claude auth login`, without local paths or raw CLI output.
 
 The executable setting accepts `claude`, `claude.exe`, `claude.cmd`, or a full path ending in one of those names. Arbitrary subprocess commands are rejected.
 
