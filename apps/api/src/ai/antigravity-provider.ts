@@ -122,8 +122,8 @@ function stripJsonComments(text: string): string {
       out += text.slice(i, end + 1);
       i = end + 1;
     } else {
-      const after = skipJsonTrivia(text, i + 1);
-      if (text[i] !== "," || (text[after] !== "}" && text[after] !== "]")) out += text[i];
+      const closer = text[i] === "," ? text[skipJsonTrivia(text, i + 1)] : undefined;
+      if (closer !== "}" && closer !== "]") out += text[i];
       i++;
     }
   }
@@ -133,17 +133,17 @@ function stripJsonComments(text: string): string {
 function skipJsonTrivia(text: string, start: number): number {
   let i = start;
   while (i < text.length) {
-    if (/\s/.test(text[i]!)) i++;
-    else if (text.startsWith("//", i)) i = lineEnd(text, i);
-    else if (text.startsWith("/*", i)) i = text.indexOf("*/", i + 2) < 0 ? text.length : text.indexOf("*/", i + 2) + 2;
-    else break;
+    if (/\s/.test(text[i]!)) {
+      i++;
+    } else if (text.startsWith("//", i) || text.startsWith("/*", i)) {
+      const close = text.startsWith("//", i) ? "\n" : "*/";
+      const end = text.indexOf(close, i + 2);
+      i = end < 0 ? text.length : end + close.length;
+    } else {
+      break;
+    }
   }
   return i;
-}
-
-function lineEnd(text: string, start: number): number {
-  const end = text.indexOf("\n", start);
-  return end < 0 ? text.length : end + 1;
 }
 
 export type AntigravitySpawn = (args: string[], cwd: string) => ChildProcessWithoutNullStreams;
