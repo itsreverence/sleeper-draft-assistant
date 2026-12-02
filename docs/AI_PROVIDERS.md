@@ -1,6 +1,6 @@
 # AI providers
 
-A local Codex or Claude Code CLI powers the core draft and Team Manager assistant experience. Every model decision is grounded in locally computed Sleeper state and imported evidence.
+A local Codex, Claude Code, or Antigravity CLI powers the core draft and Team Manager assistant experience. Every model decision is grounded in locally computed Sleeper state and imported evidence.
 
 ## No-provider mode
 
@@ -96,6 +96,65 @@ Conversations keep one process per draft or team scope, so follow-ups reuse the 
 
 Run `npx tsx scripts/verify-claude-isolation.mts [model]` to check isolation against the installed CLI. In a throwaway project with a rogue `.mcp.json` server, settings that allow Bash, a prompt hook, and a `CLAUDE.md`, a control run with project settings starts the rogue server, exposes Bash, and runs the hook. The isolated runs then prove that conversation exposes only the app tool and reuses context across turns, strategy returns validated structured output, research exposes only WebSearch and completes a live search, and a real init that breaks the expected policy is killed before any model output. The isolated runs make a few small model requests with the signed-in CLI and add no project or session entries to the Claude config directory. The control run uses a throwaway config directory. Verified with Claude Code 2.1.333 and the `haiku` model.
 
+## Local Antigravity
+
+Antigravity is the third supported provider. It runs the user's installed Antigravity CLI, `agy`, as local subprocesses and gives it the app's read-only fantasy tools through the same loopback MCP server as Claude Code.
+
+1. Install the Antigravity CLI through its official instructions.
+2. Sign in by running `agy` once, or set `GEMINI_API_KEY` and set `modelProvider` to `gemini` in agy's settings.
+3. Open app **Settings**.
+4. Select **Antigravity (local)** and save.
+
+The app never reads, stores, or proxies Antigravity credentials, and it keeps `GEMINI_API_KEY` in the CLI's environment. It checks readiness with `agy models` and reads only the model names. A signed-out CLI reports `antigravity_auth_required`, and a model missing from that list reports `antigravity_model_unavailable`. Known missing-CLI, sign-in, model, timeout, and isolation failures return short recovery guidance that points to `agy` and `agy models`, without local paths or raw CLI output.
+
+The executable setting accepts `agy`, `agy.exe`, `agy.cmd`, or a full path ending in one of those names. Arbitrary subprocess commands are rejected.
+
+On Windows, a bare `agy` or `agy.exe` resolves to `agy.exe` on the PATH, then `%LOCALAPPDATA%\agy\bin\agy.exe`, then `%USERPROFILE%\.local\bin\agy.exe`. The backend rejects `.cmd` wrappers and never runs `cmd.exe`.
+
+The model setting accepts any model name that `agy models` lists for the signed-in account. `gemini-4-neon-medium` is the default. Settings suggests `gemini-4-hydrogen-medium`, `gemini-4-carbon-medium`, `gemini-4-neon-medium`, and `gemini-4-neon-high`. Antigravity keeps its own Web search and response timeout settings.
+
+Development defaults are optional:
+
+```bash
+SLEEPER_AI_PROVIDER=antigravity \
+SLEEPER_AI_ANTIGRAVITY_MODEL=gemini-4-neon-medium \
+SLEEPER_AI_ANTIGRAVITY_TIMEOUT_MS=60000 \
+ANTIGRAVITY_BIN=/path/to/agy \
+npm run dev
+```
+
+Antigravity installation, sign-in, model availability, subscription requirements, and provider terms remain the user's responsibility. This project is not endorsed by Google.
+
+### Antigravity isolation
+
+Every run starts `agy` with stream-json input and output, `--agent`, `--disable-slash-commands`, and `--settings`. The prompt travels over stdin. Each run gets its own private temporary directory:
+
+- The workspace holds `.agents/agents/<agent>.md`, a custom agent with `mainAgent: true`, `subagent: false`, `commandExecutionPolicy: off`, and an explicit `tools` list. A `tools` list replaces agy's built-in toolset.
+- Conversation and strategy workspaces also hold `.agents/mcp_config.json`, an owner-only file that points `sleeper_fantasy` at the app's loopback MCP server with its bearer token.
+- A settings file beside the workspace sets `disableSlashCommands`, turns off `allowNonWorkspaceAccess`, and denies `command(*)`, `read_file(*)`, `write_file(*)`, `read_url(*)`, `execute_url(*)`, and `download_url(*)`.
+
+| Run | Agent | Agent tools | MCP permissions |
+| --- | --- | --- | --- |
+| Conversation | `sleeper-assistant` | none | allow `sleeper_fantasy`, deny each user server |
+| Draft strategy | `sleeper-assistant` | `finish` | allow `sleeper_fantasy`, deny each user server |
+| News research | `sleeper-research` | `search_web` | deny `mcp(*)`, no MCP config |
+
+The user server names come from `~/.gemini/config/mcp_config.json`. The app reads it the way agy does, with comments, trailing commas, and a byte-order mark. A missing or empty file means no user servers. A file the app cannot read or parse stops the run with `antigravity_isolation_failed` before agy starts.
+
+agy's init event lists every built-in tool whatever the agent allows, so the app checks behavior instead. The process must open with one init event that names the expected agent. Every later tool step must match the run: conversation and strategy may only make `call_mcp_tool` calls to `sleeper_fantasy`, and research may only use `search_web`. Any other tool, another MCP server, a different agent, or model output before init kills the process with `antigravity_isolation_failed`. A signed-out CLI prints `Authentication required` and waits on stdin, so the app watches stderr and stops with `antigravity_auth_required`.
+
+Strategy runs pass `--json-schema` with the same draft-07 decision schema as Claude Code. The structured result arrives through agy's `finish` step, which is why only strategy grants `finish`. The app validates `structured_output` and falls back to JSON in the response text.
+
+Conversations keep one process per draft or team scope and keep the two most recent, like Claude Code. Research runs from a separate empty workspace with no MCP config. The app removes each workspace after its process exits. The app capability token and a parent Antigravity session's `ANTIGRAVITY_*` connection variables are removed from the child environment.
+
+These limits remain:
+
+- agy saves each conversation in its own local history. Run `agy conversations clean` to remove them.
+- The app does not turn off agy's user-level hooks, plugins, or global rules. A plugin's MCP server is not in the deny list, so only the tool-step check stops a call to it.
+- The tool-step check reacts to agy's `ACTIVE` step event. The live check saw the kill land before the tool ran, but agy does not promise that order.
+
+Run `npx tsx scripts/verify-antigravity-isolation.mts [model]` to check isolation against the installed CLI. It proves that a conversation uses only the app tool and reuses context across turns, that strategy returns structured output, that `command(*)` refuses an agent granted `run_command`, that the main agent has no `search_web`, that research searches with `search_web` only, that `mcp(*)` blocks an offered MCP server, and that an off-policy tool step or a mismatched init is killed. It then deletes the conversations it created from agy's history. Verified with agy 1.5.22 and `gemini-4-hydrogen-low`.
+
 ## Provider boundary
 
 Renderer code never stores provider credentials or contacts an AI provider directly. `AiProvider` adapters live in the local API and receive a focused context packet rather than the entire player database. Provider failures must be returned as bounded, redacted application errors.
@@ -110,13 +169,13 @@ Real drafts enter the AI workspace only after current ECR, season projections, S
 
 The prompt contains one alphabetically ordered, deduplicated player catalog plus separate ID groups for pinned targets, ECR leaders, season-projection leaders, Sleeper ADP leaders, Real-Time ADP leaders, Sleeper search-rank placeholders, and position coverage. A signal group contains only players with that signal. Ordering within a signal group reflects only that raw signal; catalog order is explicitly not a recommendation.
 
-Both adapters expose the same provider-neutral, read-only tools:
+All three adapters expose the same provider-neutral, read-only tools:
 
 - `search_available_players`: searches the immutable player pool captured at the current pick. It supports position, name, exact tier, result limit, and sorting by ECR, season projection, Sleeper ADP, Real-Time ADP, or Sleeper search-rank placeholder. Results contain raw evidence and user preference markers, not local recommendation scores.
 - `compare_players`: compares two to six known player IDs and reports raw evidence plus available, drafted, or excluded status without selecting a winner.
 - `inspect_position_market`: reports available counts, imported tier depth, drafted counts, and teams selecting before the next user turn for one to three positions. It labels timing as `sleeper`, `normal_snake_fallback`, or `unsupported`; the AI must qualify exact wait-or-take claims when the source is not `sleeper`.
 
-Dynamic tools are experimental in Codex app-server, so the protocol handling remains isolated inside the experimental adapter. Claude Code receives the same tools through the app's loopback MCP server. Tool calls are limited to six per AI turn and twenty results per search.
+Dynamic tools are experimental in Codex app-server, so the protocol handling remains isolated inside the experimental adapter. Claude Code and Antigravity receive the same tools through the app's loopback MCP server. Tool calls are limited to six per AI turn and twenty results per search.
 
 The response is strict structured JSON containing one recommended player ID, alternatives, confidence, reasons, risks, next-position priorities, and a complete living draft plan. When the user is not on the clock, the recommendation is a contingent target for the next user-owned pick; the context includes the following user-owned pick and the number of intervening selections so back-to-back turns are not described ambiguously. Alternatives should mix elite fallers with credible turn-range contingencies rather than assuming every current top option survives the wait. The plan records the current approach, current and next-turn positional focus, positions that can wait, roster goals, watch items, and the material change since the prior plan. Strategy requests can run automatically near the user’s turn when entering the draft workspace or when the board, player preferences, saved guidance, or provider search setting changes. A retry also requests new strategy. Ordinary questions and opening the plan drawer do not themselves request a plan update. The latest successful plan is stored locally by draft, team, and provider and supplied to the next AI turn as advisory strategy; the current Sleeper snapshot always remains authoritative.
 
@@ -126,7 +185,7 @@ Users can add concise `next-pick` or `draft` strategy guidance. Active guidance 
 
 The backend validates each answer against the board it was asked about and rejects stale pick numbers, excluded or unavailable players, unknown IDs, lineup-infeasible choices, and plans tagged for a different pick. Alternatives receive the same validation. The renderer shows an answer the board overtook with taken players struck and its source pick named, and shows explicit thinking, unavailable, or not-configured states when no strategy exists. An overtaken answer is never stored as the plan or a decision snapshot.
 
-AI strategy cannot submit a Sleeper pick. The Codex thread is ephemeral, read-only, uses no approval flow, and is instructed to use supplied evidence and bounded fantasy tools. Direct web search is explicitly disabled on strategy and conversation threads. Both main and research threads disable built-in apps, plugins, browser and computer automation, shell and unified execution. Research additionally disables code-mode hosting, subagents, image tools, skill discovery and installation, hooks, goals, worktrees, tool suggestions, and sleep tools. Research retains hosted web search. A live codex-cli 0.163.0 probe confirmed that the main restrictions preserve app-owned dynamic tool results. Applying the full research restriction set to main threads made those results unreadable, so the additional flags remain research-only. Main threads remain instructed to use only supplied evidence and app-owned tools. The feature keys were checked with `codex features list` on codex-cli 0.163.0 and are asserted in the provider tests. Claude Code runs follow [Claude Code isolation](#claude-code-isolation) instead.
+AI strategy cannot submit a Sleeper pick. The Codex thread is ephemeral, read-only, uses no approval flow, and is instructed to use supplied evidence and bounded fantasy tools. Direct web search is explicitly disabled on strategy and conversation threads. Both main and research threads disable built-in apps, plugins, browser and computer automation, shell and unified execution. Research additionally disables code-mode hosting, subagents, image tools, skill discovery and installation, hooks, goals, worktrees, tool suggestions, and sleep tools. Research retains hosted web search. A live codex-cli 0.163.0 probe confirmed that the main restrictions preserve app-owned dynamic tool results. Applying the full research restriction set to main threads made those results unreadable, so the additional flags remain research-only. Main threads remain instructed to use only supplied evidence and app-owned tools. The feature keys were checked with `codex features list` on codex-cli 0.163.0 and are asserted in the provider tests. Claude Code runs follow [Claude Code isolation](#claude-code-isolation), and Antigravity runs follow [Antigravity isolation](#antigravity-isolation).
 
 ## Contextual draft conversation
 
@@ -153,9 +212,9 @@ This removes research latency; it does not guarantee model completion before a p
 
 The Assistant may call `check_player_news` when injury, practice, or role reporting could materially change an answer or draft decision. No separate user search button is required. The tool accepts only a player ID from the current supplied evidence and one of those three topics, never arbitrary search text. The backend constructs a public-only prompt containing name, NFL team, position, topic, and current timestamp, without league identifiers, the user's question, or imported values.
 
-**Settings > Assistant > Web search** controls this capability and defaults on, including when upgrading older settings. Codex and Claude Code keep separate Web search settings, and the active provider's setting applies. Turning it off and saving immediately closes the old provider and active research clients, removes the news tool, and starts fresh draft/team conversations. Normal roster and imported-data analysis remains available. The setting persists locally; a full local-data reset restores the enabled default. Existing saved draft decisions/history are not deleted, but their news is not treated as current evidence when search is off.
+**Settings > Assistant > Web search** controls this capability and defaults on, including when upgrading older settings. Codex, Claude Code, and Antigravity keep separate Web search settings, and the active provider's setting applies. Turning it off and saving immediately closes the old provider and active research clients, removes the news tool, and starts fresh draft/team conversations. Normal roster and imported-data analysis remains available. The setting persists locally; a full local-data reset restores the enabled default. Existing saved draft decisions/history are not deleted, but their news is not treated as current evidence when search is off.
 
-With Codex, each lookup uses a separate ephemeral Codex process/thread with live hosted search restricted to NFL.com, ESPN, all 32 official NFL team sites, and NBC Sports. With Claude Code, each lookup is a separate WebSearch-only process with no MCP servers. Claude Code has no hosted domain filter or page fetch in this mode, so the prompt names the approved hosts and the app's exact-host and date checks below decide which sources count. Without page fetch, Claude research may return verified dated sources less often than Codex. Research applies the full built-in tool restrictions described above, uses a read-only sandbox and never requests approval. Live hosted search and the existing news-domain filter remain enabled. At most two lookups are allowed per answer. Each gets the smaller of 45 seconds and the configured main-turn timeout, including process startup. The main generation timer pauses while dynamic tools execute, including overlapping calls. For research-enabled questions and retries, a separate wall-clock deadline bounds the turn to the configured timeout plus two lookup budgets. With the default 60-second timeout, the turn can take at most 150 seconds; a turn without tool waits still times out after 60 seconds. Closing or failing the parent turn closes research clients. Unsupported search configuration, failed retrieval, missing citations, and invalid source links return a safe evidence gap so Codex can continue. Source structure and URL allowlisting do not prove that an article or claim is accurate.
+With Codex, each lookup uses a separate ephemeral Codex process/thread with live hosted search restricted to NFL.com, ESPN, all 32 official NFL team sites, and NBC Sports. With Claude Code, each lookup is a separate WebSearch-only process with no MCP servers. Claude Code has no hosted domain filter or page fetch in this mode, so the prompt names the approved hosts and the app's exact-host and date checks below decide which sources count. Without page fetch, Claude research may return verified dated sources less often than Codex. With Antigravity, each lookup is a separate `sleeper-research` process with only `search_web`, every MCP server denied, and the same prompt and source checks. Research applies the full built-in tool restrictions described above, uses a read-only sandbox and never requests approval. Live hosted search and the existing news-domain filter remain enabled. At most two lookups are allowed per answer. Each gets the smaller of 45 seconds and the configured main-turn timeout, including process startup. The main generation timer pauses while dynamic tools execute, including overlapping calls. For research-enabled questions and retries, a separate wall-clock deadline bounds the turn to the configured timeout plus two lookup budgets. With the default 60-second timeout, the turn can take at most 150 seconds; a turn without tool waits still times out after 60 seconds. Closing or failing the parent turn closes research clients. Unsupported search configuration, failed retrieval, missing citations, and invalid source links return a safe evidence gap so Codex can continue. Source structure and URL allowlisting do not prove that an article or claim is accurate.
 
 Copy diagnostics and support reports include the latest 20 lookup outcomes and elapsed milliseconds for the current provider session. Outcomes distinguish `available`, `timeout`, `cancelled`, `provider_error`, `invalid_json`, `invalid_response`, `invalid_source`, `invalid_date`, and `no_sources_returned`. An empty list means no lookup completed in that session; it does not prove search succeeded. Each entry also contains `rejectedSources`, counts by `missing_date`, `malformed_date`, `future_date`, `stale_date`, `url_date_mismatch`, `rejected_host`, `undated_listing`, and `invalid_source_shape`. Each source receives its first failing reason; at most three sources are counted per lookup. Counts are retained even when another source succeeds. `no_sources_returned` replaces the former in-memory `no_recent_sources` category; there are no stored diagnostics to migrate. Returned diagnostic copies detach the nested counts. Diagnostics retain no player identity, prompt, article, URL, or raw provider error and never launch a provider just to inspect the list.
 
@@ -208,7 +267,7 @@ Team Manager also exposes `search_available_players` against the complete enrich
 
 The local engine does not choose lineup swaps, waiver additions, drops, weakest positions, or roster priorities. The Assistant must verify that a proposed starter is rostered and slot-eligible, that an addition appears in the inferred available-player evidence, and that a proposed drop is on the user's roster. Missing or partial weekly and season-value data must lower confidence rather than triggering rank-based fallback advice. Draft ECR fallback is always identified as provisional and never presented as ROS evidence.
 
-The renderer calls the strategist the Assistant and names Codex or Claude Code only where the user installs, signs in to, or configures them. It keeps the actual Sleeper lineup first, with the one-line Assistant composer below it. The composer opens the full conversation after a question, the top bar keeps the matchup and Manage data visible, readiness details and imports live in Manage data, and league activity is one line with a disclosure, shown only when there is activity. When the Assistant is unavailable, Team Manager does not substitute a deterministic recommendation.
+The renderer calls the strategist the Assistant and names Codex, Claude Code, or Antigravity only where the user installs, signs in to, or configures them. It keeps the actual Sleeper lineup first, with the one-line Assistant composer below it. The composer opens the full conversation after a question, the top bar keeps the matchup and Manage data visible, readiness details and imports live in Manage data, and league activity is one line with a disclosure, shown only when there is activity. When the Assistant is unavailable, Team Manager does not substitute a deterministic recommendation.
 
 ## AI scheduling and progress
 
@@ -237,7 +296,7 @@ While a question is in flight, both ask panels change the send button to
 model turn that already started finishes in the background; its answer is not
 shown, and the renderer shows a cancelled bubble with Retry. Renderer follow-up
 history includes only completed question/answer pairs, excluding both halves of
-cancelled or failed turns. Reused Codex app-server threads and Claude Code conversation processes keep their
+cancelled or failed turns. Reused Codex app-server threads and Claude Code and Antigravity conversation processes keep their
 own context and omit renderer history, so the model may still remember a cancelled turn.
 
 Copy diagnostics and support reports include `aiTimings`, the latest 20 completed
