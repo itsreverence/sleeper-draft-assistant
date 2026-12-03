@@ -107,6 +107,11 @@ function getDefaultSettings(): AppSettings {
     claudeTimeoutMs: process.env.SLEEPER_AI_CLAUDE_TIMEOUT_MS
       ? Number(process.env.SLEEPER_AI_CLAUDE_TIMEOUT_MS)
       : undefined,
+    antigravityBin: process.env.ANTIGRAVITY_BIN,
+    antigravityModel: process.env.SLEEPER_AI_ANTIGRAVITY_MODEL,
+    antigravityTimeoutMs: process.env.SLEEPER_AI_ANTIGRAVITY_TIMEOUT_MS
+      ? Number(process.env.SLEEPER_AI_ANTIGRAVITY_TIMEOUT_MS)
+      : undefined,
   });
 }
 

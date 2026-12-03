@@ -68,11 +68,16 @@ export class LocalMcpToolServer {
   }
 
   writeConfigFile(): string {
-    const file = writeMcpConfigFile({
-      mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: this.url, headers: { Authorization: `Bearer ${this.token}` } } },
-    });
+    const file = writeMcpConfigFile({ mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: this.url, headers: this.headers() } } });
     this.configFiles.add(file);
     return file.path;
+  }
+
+  // Antigravity reads `serverUrl` from a workspace config. The caller owns the
+  // workspace and removes the file with it.
+  writeAntigravityConfigFile(filePath: string): void {
+    const config = { mcpServers: { [MCP_SERVER_NAME]: { serverUrl: this.url, headers: this.headers() } } };
+    writeFileSync(filePath, JSON.stringify(config), { mode: 0o600, flag: "wx" });
   }
 
   async close(): Promise<void> {
@@ -83,6 +88,10 @@ export class LocalMcpToolServer {
     const closed = new Promise<void>((resolve) => this.server.close(() => resolve()));
     this.server.closeAllConnections();
     await closed;
+  }
+
+  private headers() {
+    return { Authorization: `Bearer ${this.token}` };
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {

@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+
+import { z } from "zod";
+
 import { AiDraftDecisionSchema, DraftStrategyProposalSchema, type AiDraftDecision, type DraftStrategyProposal } from "@sleeper-draft-assistant/shared";
 
 import type { NewsPlayer } from "./player-news";
@@ -86,6 +90,52 @@ export function teamNewsPlayers(context: TeamAiContext): NewsPlayer[] {
   ];
 }
 
+// The generation clock pauses while app tools run; a wall-clock bound still
+// covers tool waits.
+export class TurnDeadline {
+  private remaining: number;
+  private resumedAt = performance.now();
+  private waiting = 0;
+  private done = false;
+  private activeTimer: ReturnType<typeof setTimeout>;
+  private readonly wallTimer: ReturnType<typeof setTimeout>;
+
+  constructor(timeoutMs: number, toolWaitMs: number, private readonly expire: () => void) {
+    this.remaining = timeoutMs;
+    this.activeTimer = setTimeout(expire, timeoutMs);
+    this.wallTimer = setTimeout(expire, timeoutMs + toolWaitMs);
+  }
+
+  pause() {
+    if (this.done || this.waiting++ > 0) return;
+    clearTimeout(this.activeTimer);
+    this.remaining -= performance.now() - this.resumedAt;
+  }
+
+  resume() {
+    if (this.done || --this.waiting > 0) return;
+    this.resumedAt = performance.now();
+    this.activeTimer = setTimeout(this.expire, Math.max(1, this.remaining));
+  }
+
+  clear() {
+    this.done = true;
+    clearTimeout(this.activeTimer);
+    clearTimeout(this.wallTimer);
+  }
+}
+
+export function findFirstWindowsCommand(command: string): string | null {
+  try {
+    return execFileSync("where.exe", [command], { encoding: "utf8", windowsHide: true })
+      .split(/\r?\n/)
+      .map((entry) => entry.trim())
+      .find(Boolean) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function newsLookupBudgetMs(timeoutMs: number): number {
   return Math.min(timeoutMs, 45_000);
 }
@@ -135,6 +185,14 @@ export function instrumentTurnTools(
     },
   }));
 }
+
+// Claude Code 2.1.333 and agy 1.5.22 reject a draft 2020-12 $schema reference,
+// so local CLIs get draft-07 without one. The app appends verified news sources itself.
+const { $schema: _draftSchemaDialect, ...draftDecisionSchema } = z.toJSONSchema(
+  AiDraftDecisionSchema.omit({ newsSources: true }),
+  { target: "draft-7", io: "input" },
+);
+export const DRAFT_DECISION_JSON_SCHEMA = JSON.stringify(draftDecisionSchema);
 
 export function parseAiDraftDecision(raw: string): AiDraftDecision {
   const trimmed = raw.trim();

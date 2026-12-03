@@ -67,6 +67,6 @@ Database changes between versions may not be backward compatible. To roll back:
 
 Never restore a database backup while either version of the app is running.
 
-Releases before Claude Code support reject a saved `claude-code` Assistant provider at startup. Restoring the pre-update backup avoids this. Without a backup, select Codex or disable the Assistant in Settings before closing the newer version.
+Releases before Claude Code support reject a saved `claude-code` Assistant provider at startup, and releases before Antigravity support reject a saved `antigravity` provider the same way. Restoring the pre-update backup avoids this. Without a backup, select Codex or disable the Assistant in Settings before closing the newer version.
 
 The app validates both the database schema and each persisted settings/import/history record during startup. Supported prerelease records migrate in place. If the app reports that local data uses an unsupported version, install the matching newer release rather than repeatedly retrying. If it reports incompatible stored data, preserve a backup for diagnosis, then use **Delete all local app data** or close the app and remove the `data` directory. These errors do not include the rejected record contents.

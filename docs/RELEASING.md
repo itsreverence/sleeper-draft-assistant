@@ -51,6 +51,8 @@ Before tagging any release, run a live check on a machine with a signed-in local
 
 When a release changes the Claude Code adapter, its MCP server, or the shared provider runtime, also run `npx tsx scripts/verify-claude-isolation.mts` on a machine with a signed-in Claude Code CLI, then repeat steps 3 and 4 with `claude-code`.
 
+When a release changes the Antigravity adapter, its MCP server, or the shared provider runtime, also run `npx tsx scripts/verify-antigravity-isolation.mts` on a machine with a signed-in `agy`, then repeat steps 3 and 4 with `antigravity`.
+
 This check proves real Codex protocol behavior and live Sleeper compatibility on the tested host. It does not prove Windows installer behavior, Windows shell changes, or SmartScreen prompts.
 
 ### Real Windows smoke (platform and high-risk releases)

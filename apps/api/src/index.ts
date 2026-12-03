@@ -208,6 +208,10 @@ function redactSettings(settings: AppSettings) {
     claudeModel: settings.claudeModel,
     claudeWebSearch: settings.claudeWebSearch,
     claudeTimeoutMs: settings.claudeTimeoutMs,
+    antigravityBinConfigured: settings.antigravityBin.trim().length > 0,
+    antigravityModel: settings.antigravityModel,
+    antigravityWebSearch: settings.antigravityWebSearch,
+    antigravityTimeoutMs: settings.antigravityTimeoutMs,
   };
 }
 

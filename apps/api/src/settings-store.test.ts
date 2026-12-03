@@ -4,7 +4,13 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CLAUDE_EXECUTABLE_REFERENCE_MESSAGE, CODEX_EXECUTABLE_REFERENCE_MESSAGE, DEFAULT_CLAUDE_MODEL } from "@sleeper-draft-assistant/shared";
+import {
+  ANTIGRAVITY_EXECUTABLE_REFERENCE_MESSAGE,
+  CLAUDE_EXECUTABLE_REFERENCE_MESSAGE,
+  CODEX_EXECUTABLE_REFERENCE_MESSAGE,
+  DEFAULT_ANTIGRAVITY_MODEL,
+  DEFAULT_CLAUDE_MODEL,
+} from "@sleeper-draft-assistant/shared";
 
 import { PersistedRecordError } from "./persisted-record";
 import { SettingsStore } from "./settings-store";
@@ -13,7 +19,7 @@ import { SqliteAppDatabase } from "./sqlite-app-database";
 describe("SettingsStore", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("loads a 0.1.5 SQLite settings record with Claude Code defaults and no migration", async () => {
+  it("loads a 0.1.5 SQLite settings record with Claude Code and Antigravity defaults and no migration", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "sda-settings-0-1-5-"));
     const database = await SqliteAppDatabase.open(path.join(dir, "app.sqlite"));
     const released = {
@@ -36,6 +42,10 @@ describe("SettingsStore", () => {
       claudeModel: DEFAULT_CLAUDE_MODEL,
       claudeWebSearch: true,
       claudeTimeoutMs: 60000,
+      antigravityBin: "agy",
+      antigravityModel: DEFAULT_ANTIGRAVITY_MODEL,
+      antigravityWebSearch: true,
+      antigravityTimeoutMs: 60000,
     });
   });
 
@@ -54,6 +64,35 @@ describe("SettingsStore", () => {
     expect(() => reopened.update({ claudeTimeoutMs: 1000 })).toThrow();
 
     expect(reopened.reset()).toMatchObject({ aiProvider: "noop", claudeBin: "/opt/env/claude", claudeModel: "haiku", claudeWebSearch: true, claudeTimeoutMs: 45000 });
+  });
+
+  it("persists Antigravity settings, reads environment defaults, and resets to them", async () => {
+    vi.stubEnv("ANTIGRAVITY_BIN", "/opt/env/agy");
+    vi.stubEnv("SLEEPER_AI_ANTIGRAVITY_MODEL", "gemini-4-carbon-medium");
+    vi.stubEnv("SLEEPER_AI_ANTIGRAVITY_TIMEOUT_MS", "45000");
+    const dir = mkdtempSync(path.join(tmpdir(), "sda-antigravity-settings-"));
+    const dbPath = path.join(dir, "app.sqlite");
+    const store = new SettingsStore(path.join(dir, "settings.json"), await SqliteAppDatabase.open(dbPath));
+    const envDefaults = { antigravityBin: "/opt/env/agy", antigravityModel: "gemini-4-carbon-medium", antigravityWebSearch: true, antigravityTimeoutMs: 45000 };
+    expect(store.get()).toMatchObject(envDefaults);
+
+    const saved = { aiProvider: "antigravity", antigravityBin: "C:\\Tools\\agy.exe", antigravityModel: "gemini-4-neon-high", antigravityWebSearch: false, antigravityTimeoutMs: 120000 } as const;
+    store.update(saved);
+    const reopened = new SettingsStore(path.join(dir, "settings.json"), await SqliteAppDatabase.open(dbPath));
+    expect(reopened.get()).toMatchObject(saved);
+    expect(() => reopened.update({ antigravityTimeoutMs: 1000 })).toThrow();
+
+    expect(reopened.reset()).toMatchObject({ aiProvider: "noop", ...envDefaults });
+  });
+
+  it("rejects an Antigravity executable setting that is not an agy launcher", () => {
+    const store = new SettingsStore(path.join(mkdtempSync(path.join(tmpdir(), "sda-antigravity-command-")), "settings.json"));
+    for (const antigravityBin of ["/bin/sh", "C:\\Windows\\System32\\cmd.exe", "agy-wrapper.cmd", "antigravity", "gemini"]) {
+      expect(() => store.update({ antigravityBin })).toThrow(ANTIGRAVITY_EXECUTABLE_REFERENCE_MESSAGE);
+    }
+    for (const antigravityBin of ["agy", "agy.exe", "agy.cmd", "/home/me/.local/bin/agy", "C:\\Users\\me\\AppData\\Local\\agy\\bin\\AGY.EXE"]) {
+      expect(store.update({ antigravityBin }).antigravityBin).toBe(antigravityBin);
+    }
   });
 
   it("rejects a Claude executable setting that is not a claude launcher", () => {

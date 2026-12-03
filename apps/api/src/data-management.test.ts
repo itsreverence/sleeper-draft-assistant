@@ -61,6 +61,10 @@ describe("local data management", () => {
       claudeModel: "sonnet",
       claudeWebSearch: true,
       claudeTimeoutMs: 60000,
+      antigravityBin: "C:\\Users\\private\\bin\\agy.exe",
+      antigravityModel: "gemini-4-neon-medium",
+      antigravityWebSearch: true,
+      antigravityTimeoutMs: 60000,
       automaticAiAudit: "off",
       aiSetupAcknowledged: true,
     };
@@ -85,6 +89,13 @@ describe("local data management", () => {
       settings: { ...settings, aiProvider: "claude-code", claudeModel: "opus", claudeTimeoutMs: 90000 },
     });
     expect(claudeReport.provider).toEqual({ id: "claude-code", model: "opus", timeoutMs: 90000 });
+    const antigravityReport = buildRedactedSupportReport({
+      diagnostics: { ok: true, settings: { antigravityBinConfigured: true } },
+      database,
+      settings: { ...settings, aiProvider: "antigravity", antigravityModel: "gemini-4-neon-high", antigravityTimeoutMs: 120000 },
+    });
+    expect(antigravityReport.provider).toEqual({ id: "antigravity", model: "gemini-4-neon-high", timeoutMs: 120000 });
+    expect(JSON.stringify(antigravityReport)).not.toContain("agy.exe");
     expect(report.decisionHistory).toEqual([
       expect.objectContaining({
         trigger: "ai-question",
