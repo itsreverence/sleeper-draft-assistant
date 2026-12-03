@@ -2,15 +2,70 @@
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CODEX_EXECUTABLE_REFERENCE_MESSAGE } from "@sleeper-draft-assistant/shared";
+import { CLAUDE_EXECUTABLE_REFERENCE_MESSAGE, CODEX_EXECUTABLE_REFERENCE_MESSAGE, DEFAULT_CLAUDE_MODEL } from "@sleeper-draft-assistant/shared";
 
 import { PersistedRecordError } from "./persisted-record";
 import { SettingsStore } from "./settings-store";
 import { SqliteAppDatabase } from "./sqlite-app-database";
 
 describe("SettingsStore", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("loads a 0.1.5 SQLite settings record with Claude Code defaults and no migration", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sda-settings-0-1-5-"));
+    const database = await SqliteAppDatabase.open(path.join(dir, "app.sqlite"));
+    const released = {
+      aiProvider: "codex-app-server",
+      codexBin: "codex",
+      codexModel: "gpt-5.6-sol",
+      codexServiceTier: "default",
+      codexWebSearch: false,
+      codexTimeoutMs: 90000,
+      automaticAiAudit: "off",
+      aiSetupAcknowledged: true,
+    };
+    database.setJson("settings", "app", { version: 1, data: released });
+
+    const store = new SettingsStore(path.join(dir, "settings.json"), database);
+
+    expect(store.get()).toEqual({
+      ...released,
+      claudeBin: "claude",
+      claudeModel: DEFAULT_CLAUDE_MODEL,
+      claudeWebSearch: true,
+      claudeTimeoutMs: 60000,
+    });
+  });
+
+  it("persists Claude Code settings, reads environment defaults, and resets to them", async () => {
+    vi.stubEnv("CLAUDE_BIN", "/opt/env/claude");
+    vi.stubEnv("SLEEPER_AI_CLAUDE_MODEL", "haiku");
+    vi.stubEnv("SLEEPER_AI_CLAUDE_TIMEOUT_MS", "45000");
+    const dir = mkdtempSync(path.join(tmpdir(), "sda-claude-settings-"));
+    const dbPath = path.join(dir, "app.sqlite");
+    const store = new SettingsStore(path.join(dir, "settings.json"), await SqliteAppDatabase.open(dbPath));
+    expect(store.get()).toMatchObject({ claudeBin: "/opt/env/claude", claudeModel: "haiku", claudeWebSearch: true, claudeTimeoutMs: 45000 });
+
+    store.update({ aiProvider: "claude-code", claudeBin: "C:\\Tools\\claude.cmd", claudeModel: "opus", claudeWebSearch: false, claudeTimeoutMs: 120000 });
+    const reopened = new SettingsStore(path.join(dir, "settings.json"), await SqliteAppDatabase.open(dbPath));
+    expect(reopened.get()).toMatchObject({ aiProvider: "claude-code", claudeBin: "C:\\Tools\\claude.cmd", claudeModel: "opus", claudeWebSearch: false, claudeTimeoutMs: 120000 });
+    expect(() => reopened.update({ claudeTimeoutMs: 1000 })).toThrow();
+
+    expect(reopened.reset()).toMatchObject({ aiProvider: "noop", claudeBin: "/opt/env/claude", claudeModel: "haiku", claudeWebSearch: true, claudeTimeoutMs: 45000 });
+  });
+
+  it("rejects a Claude executable setting that is not a claude launcher", () => {
+    const store = new SettingsStore(path.join(mkdtempSync(path.join(tmpdir(), "sda-claude-command-")), "settings.json"));
+    for (const claudeBin of ["/bin/sh", "C:\\Windows\\System32\\cmd.exe", "claude-wrapper.cmd", "codex"]) {
+      expect(() => store.update({ claudeBin })).toThrow(CLAUDE_EXECUTABLE_REFERENCE_MESSAGE);
+    }
+    for (const claudeBin of ["claude", "claude.exe", "claude.cmd", "/usr/local/bin/claude", "C:\\Users\\me\\AppData\\Roaming\\npm\\CLAUDE.CMD"]) {
+      expect(store.update({ claudeBin }).claudeBin).toBe(claudeBin);
+    }
+  });
+
   it("defaults legacy settings to search enabled, persists off in SQLite, and resets to enabled", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "sda-search-settings-"));
     const file = path.join(dir, "settings.json");

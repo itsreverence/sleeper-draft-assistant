@@ -1,6 +1,6 @@
-import type { AiDraftDecision, AiDraftPlan, DraftState, DraftStrategyInstruction, DraftStrategyProposal, Player, Position, TeamActivitySummary, TeamDataReadiness, TeamManagerState, TeamWeekContext } from "@sleeper-draft-assistant/shared";
+import type { AiDraftDecision, AiDraftPlan, AiProviderId, DraftState, DraftStrategyInstruction, DraftStrategyProposal, Player, Position, TeamActivitySummary, TeamDataReadiness, TeamManagerState, TeamWeekContext } from "@sleeper-draft-assistant/shared";
 
-export type AiProviderId = "noop" | "codex-app-server";
+export type { AiProviderId };
 
 export type NewsLookupOutcome = "available" | "provider_error" | "timeout" | "cancelled"
   | "invalid_json" | "invalid_response" | "invalid_source" | "invalid_date" | "no_sources_returned";

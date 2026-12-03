@@ -1,3 +1,4 @@
+import { isLiveAiProvider } from "@sleeper-draft-assistant/shared";
 import type { AdpImportSummary, AiDraftDecision, AppSettings, DraftOption, DraftRecommendation, DraftScoringFormat, DraftState, DraftStrategyInstruction, DraftStrategyInstructionScope, DraftStrategyInstructionSource, DraftStrategyProposal, FormatCompatibility, Player, Position, RankingImportSummary, SeasonValueRankingImportSummary, SeasonProjectionImportSummary, TeamActivitySummary, TeamDataReadiness, TeamManagerState, TeamWeekContext, TeamWeekPlayer, WeeklyProjectionImportSummary } from "@sleeper-draft-assistant/shared";
 
 export type { DraftStrategyInstruction, DraftStrategyInstructionScope, DraftStrategyInstructionSource, DraftStrategyProposal };
@@ -187,7 +188,7 @@ export function isAiProviderAvailable(status: AiProviderStatus | null | undefine
 }
 
 export function isAssistantReady(status: AiProviderStatus | null | undefined): boolean {
-  return status?.id === "codex-app-server" && isAiProviderAvailable(status);
+  return isLiveAiProvider(status?.id) && isAiProviderAvailable(status);
 }
 
 export function conversationalAiProviderStatus(status: AiProviderStatus | null | undefined): AiProviderStatus | null {
@@ -225,6 +226,10 @@ export type DiagnosticsPayload = {
     codexBinConfigured: boolean;
     codexModel: string;
     codexTimeoutMs: number;
+    claudeBinConfigured: boolean;
+    claudeModel: string;
+    claudeWebSearch: boolean;
+    claudeTimeoutMs: number;
   };
   storage: {
     sqliteStorage: boolean;

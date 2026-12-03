@@ -1,5 +1,6 @@
 import type { AppSettings } from "@sleeper-draft-assistant/shared";
 
+import { ClaudeCodeProvider } from "./claude-code-provider";
 import { CodexAppServerProvider } from "./codex-app-server-provider";
 import { NoopAiProvider } from "./noop-provider";
 import type { AiProvider } from "./types";
@@ -12,6 +13,14 @@ export function createAiProvider(settings: AppSettings): AiProvider {
       serviceTier: settings.codexServiceTier,
       webSearch: settings.codexWebSearch,
       timeoutMs: settings.codexTimeoutMs,
+    });
+  }
+  if (settings.aiProvider === "claude-code") {
+    return new ClaudeCodeProvider({
+      claudeBin: settings.claudeBin,
+      model: settings.claudeModel,
+      webSearch: settings.claudeWebSearch,
+      timeoutMs: settings.claudeTimeoutMs,
     });
   }
 
@@ -50,13 +59,26 @@ export class AiProviderManager {
   }
 }
 
+// Only the active provider's settings restart it.
 function providerSettingsKey(settings: AppSettings): string {
-  return JSON.stringify({
-    aiProvider: settings.aiProvider,
-    codexBin: settings.codexBin,
-    codexModel: settings.codexModel,
-    codexServiceTier: settings.codexServiceTier,
-    codexWebSearch: settings.codexWebSearch,
-    codexTimeoutMs: settings.codexTimeoutMs,
-  });
+  if (settings.aiProvider === "claude-code") {
+    return JSON.stringify({
+      aiProvider: settings.aiProvider,
+      claudeBin: settings.claudeBin,
+      claudeModel: settings.claudeModel,
+      claudeWebSearch: settings.claudeWebSearch,
+      claudeTimeoutMs: settings.claudeTimeoutMs,
+    });
+  }
+  if (settings.aiProvider === "codex-app-server") {
+    return JSON.stringify({
+      aiProvider: settings.aiProvider,
+      codexBin: settings.codexBin,
+      codexModel: settings.codexModel,
+      codexServiceTier: settings.codexServiceTier,
+      codexWebSearch: settings.codexWebSearch,
+      codexTimeoutMs: settings.codexTimeoutMs,
+    });
+  }
+  return JSON.stringify({ aiProvider: settings.aiProvider });
 }

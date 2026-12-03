@@ -1,12 +1,12 @@
 # Sleeper Draft Assistant
 
-Sleeper Draft Assistant separates provider evidence from the advice Codex derives from it. These terms keep draft and in-season value signals explicit rather than treating every ranking as interchangeable.
+Sleeper Draft Assistant separates provider evidence from the advice the Assistant derives from it. These terms keep draft and in-season value signals explicit rather than treating every ranking as interchangeable.
 
 ## Language
 
 **Assistant**:
-The name for the AI strategist in product copy. It runs on the user's local Codex CLI.
-_Avoid_: AI manager, AI call, and Codex in user-facing copy, except where the text names the external program the user installs, signs in to, or configures
+The name for the AI strategist in product copy. It runs on the user's local Codex or Claude Code CLI.
+_Avoid_: AI manager, AI call, and Codex or Claude Code in user-facing copy, except where the text names the external program the user installs, signs in to, or configures
 
 **Season value rankings**:
 Scoring-specific expert rankings used as long-horizon Team Manager evidence. The active source is either ROS ECR or, before ROS is available, draft ECR fallback.

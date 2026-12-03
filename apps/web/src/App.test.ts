@@ -168,7 +168,7 @@ describe("App draft lifecycle", () => {
   });
 
   it("says what the app does on home, and leaves that line behind once a draft opens", async () => {
-    const line = "Draft and lineup help for Sleeper. The app stores its data on this device; Assistant requests go through your Codex account.";
+    const line = "Draft and lineup help for Sleeper. The app stores its data on this device; Assistant requests go through your Codex or Claude Code account.";
     render(App);
     expect(await screen.findByText(line)).toBeTruthy();
     await openDirectDraftForm();
@@ -533,7 +533,8 @@ describe("App draft lifecycle", () => {
   it.each([
     ["disabled", createDisabledAiStatus(), "noop"],
     ["unavailable", createUnavailableAiStatus(), "codex-app-server"],
-  ] as const)("returns an active draft to preparation when Codex becomes %s after entry", async (
+    ["unavailable", { ...createUnavailableAiStatus(), id: "claude-code" as const, label: "Claude Code" }, "claude-code"],
+  ] as const)("returns an active draft to preparation when the Assistant becomes %s after entry", async (
     _availability,
     providerStatus,
     providerValue,

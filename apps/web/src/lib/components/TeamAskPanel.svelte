@@ -118,7 +118,7 @@
     <div class="provider-recovery" role="status">
       <div>
         <strong>{providerDisabled ? "The Assistant is disabled" : "The Assistant could not start"}</strong>
-        <span>{providerStatus?.detail ?? "Verify the Codex CLI and login, then retry."}</span>
+        <span>{providerStatus?.detail ?? "Verify that Codex or Claude Code is installed and signed in, then retry."}</span>
       </div>
       <div class="provider-actions">
         {#if onRetryProvider && !providerDisabled}<button class="btn btn-secondary" type="button" onclick={onRetryProvider}>Retry</button>{/if}

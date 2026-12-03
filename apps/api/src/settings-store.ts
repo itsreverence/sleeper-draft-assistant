@@ -102,6 +102,11 @@ function getDefaultSettings(): AppSettings {
     codexTimeoutMs: process.env.SLEEPER_AI_CODEX_TIMEOUT_MS
       ? Number(process.env.SLEEPER_AI_CODEX_TIMEOUT_MS)
       : undefined,
+    claudeBin: process.env.CLAUDE_BIN,
+    claudeModel: process.env.SLEEPER_AI_CLAUDE_MODEL,
+    claudeTimeoutMs: process.env.SLEEPER_AI_CLAUDE_TIMEOUT_MS
+      ? Number(process.env.SLEEPER_AI_CLAUDE_TIMEOUT_MS)
+      : undefined,
   });
 }
 

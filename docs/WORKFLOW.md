@@ -4,7 +4,7 @@
 
 - Node.js 22.12 or later
 - npm 11.x
-- Codex CLI for real draft and Team Manager AI workflows
+- Codex CLI or Claude Code for real draft and Team Manager AI workflows
 - Windows when validating Windows installers
 
 ## Setup and development
@@ -16,7 +16,7 @@ npm run dev
 
 The development launcher creates one random API token and passes it to both the API and Vite. Use `http://127.0.0.1:5173` and choose **Try a demo draft** for a synthetic-data smoke test.
 
-For a real draft smoke test, confirm that any missing or stale ECR, missing season projections, missing Sleeper ADP, or unavailable Codex provider opens **Draft preparation** and withholds **Enter draft room**. A fully ready returning draft should bypass preparation. Before the draft starts there must be no bypass. Once Sleeper reports the draft as actively drafting, incomplete setup may expose **Open emergency board only**; confirm the warning and verify that live pick tracking opens while AI recommendations and draft questions remain absent. In the normal workspace, verify that a list before your turn is headed **Targets if available** and that **Why this call** displays the exact selections until the user's pick and the following user pick and labels contingencies as elite fallers or upcoming-pick range. On the clock, the top row and one reason line lead and nothing else is bright. When a shortlist player is picked, the row is struck with **Taken by** and the next player moves up without blanking the list. In Settings, verify that **Fast responses** defaults on, can be saved off and back on, and leaves the provider ready after each change. **Settings > Manage draft data** must reopen the dedicated preparation workspace. **Local data** is one closed line showing the total saved records; opening it reveals every row, **Support report**, and **Delete all local app data**, and closing it takes those controls out of the tab order.
+For a real draft smoke test, confirm that any missing or stale ECR, missing season projections, missing Sleeper ADP, or unavailable Assistant provider opens **Draft preparation** and withholds **Enter draft room**. A fully ready returning draft should bypass preparation. Before the draft starts there must be no bypass. Once Sleeper reports the draft as actively drafting, incomplete setup may expose **Open emergency board only**; confirm the warning and verify that live pick tracking opens while AI recommendations and draft questions remain absent. In the normal workspace, verify that a list before your turn is headed **Targets if available** and that **Why this call** displays the exact selections until the user's pick and the following user pick and labels contingencies as elite fallers or upcoming-pick range. On the clock, the top row and one reason line lead and nothing else is bright. When a shortlist player is picked, the row is struck with **Taken by** and the next player moves up without blanking the list. In Settings, verify that **Fast responses** defaults on, can be saved off and back on, and leaves the provider ready after each change. With Claude Code, verify that **Claude Code (local)** reports ready after `claude auth login`, that saving a Web search change starts fresh conversations, and that **Copy diagnostics** shows `claudeBinConfigured` but never the configured path. **Settings > Manage draft data** must reopen the dedicated preparation workspace. **Local data** is one closed line showing the total saved records; opening it reveals every row, **Support report**, and **Delete all local app data**, and closing it takes those controls out of the tab order.
 
 Running the API or web workspace separately requires coordinating `SLEEPER_AI_API_TOKEN` and `VITE_SLEEPER_AI_API_TOKEN`; the root launcher is the supported path.
 
@@ -58,7 +58,7 @@ After a completed demo, choose **Try a demo draft** again and confirm it starts 
 
 For async regression checks, switch teams or projection weeks during an AI question and confirm the late answer cannot replace the selected context. Fail a team load after switching drafts and verify the visible **Retry team load** control restores the team. With a typed draft slot, fail a different-week load and verify the roster and loaded week stay visible. Reject an import for another week and verify the header and the next question still use the displayed week. After a successful clear, fail the refresh and verify the cleared evidence stays absent and the notice describes a refresh failure. Reset during a pending import, reconnect, and confirm the old import does not reappear. For draft synchronization, correct a pick without changing the count and change draft status before the first pick; both changes should reach the board.
 
-On Windows, quit during an active Codex request and check the process tree for the app's Codex descendant as well as Sleeper processes. Do not terminate unrelated Codex sessions. Run this fuller shutdown check before stable and after major shell, installer, or storage changes; Linux child-process tests do not prove it.
+On Windows, quit during an active Codex or Claude Code request and check the process tree for the app's provider descendants as well as Sleeper processes. Do not terminate unrelated Codex or Claude Code sessions. Run this fuller shutdown check before stable and after major shell, installer, or storage changes; Linux child-process tests do not prove it.
 
 ## API security smoke
 
@@ -83,7 +83,7 @@ Delete the disposable directory afterward. Never paste production tokens into sh
 
 ## Troubleshooting
 
-For news lookup checks, ask about a public player's current injury or practice report. Verify the answer either includes dated approved news sources (NFL.com, ESPN, official team sites, or NBC Sports) or acknowledges unavailable news. Ordinary roster questions need not search. Source links must open outside Electron; arbitrary domains, credentials in URLs, and non-HTTPS links must not. Switch team or reset during a lookup and verify the old answer cannot populate the new context. Quit during research and check that the app-owned research process closes as well as its main Codex process.
+For news lookup checks, ask about a public player's current injury or practice report. Verify the answer either includes dated approved news sources (NFL.com, ESPN, official team sites, or NBC Sports) or acknowledges unavailable news. Ordinary roster questions need not search. Source links must open outside Electron; arbitrary domains, credentials in URLs, and non-HTTPS links must not. Switch team or reset during a lookup and verify the old answer cannot populate the new context. Quit during research and check that the app-owned research process closes as well as its main provider process.
 
 After a news request, inspect `newsLookups` in **Copy diagnostics**. A completed lookup records a bounded outcome, source-rejection counts, and elapsed milliseconds, not raw errors or private context. A timeout is distinct from a response rejected for sources/dates. No entries means no completed lookup in this provider session, not a successful retrieval test. Changing provider settings or resetting discards these in-memory entries.
 
@@ -94,8 +94,10 @@ Toggle **Web search** off in Assistant settings and save during a lookup. Verify
 - **Codex cannot start:** verify the configured executable is `codex`, `codex.exe`, or `codex.cmd`, then run `codex login` separately.
 - **Assistant needs attention:** update the Codex CLI, run `codex login status`, and use the in-app retry after correcting CLI configuration or authentication. The app reports safe recovery guidance rather than raw provider output.
 - **Windows Codex launcher:** prefer the default `codex` setting. The backend resolves the npm launcher without invoking `cmd.exe`; explicit non-npm `.cmd` wrappers are unsupported.
+- **Claude Code cannot start:** verify the configured executable is `claude`, `claude.exe`, or `claude.cmd`, then run `claude auth status` and `claude auth login` separately. On Windows, prefer the default `claude` setting; the backend finds the native `claude.exe` or the npm launcher without invoking `cmd.exe`.
+- **Claude Code isolation failed:** update Claude Code, then run `npx tsx scripts/verify-claude-isolation.mts` to see which run's tools or MCP servers broke the expected policy.
 - **Windows package output is locked:** close all Sleeper Draft Assistant processes and retry.
-- **Enter draft room is missing:** import current scoring-specific ECR, season projections, and Overall ADP, then confirm the Codex provider is ready.
+- **Enter draft room is missing:** import current scoring-specific ECR, season projections, and Overall ADP, then confirm the Codex or Claude Code provider is ready.
 - **League format warning:** standard, half-PPR, PPR, FLEX (including RB/WR and WR/TE flex), and superflex are supported. Custom scoring and TE premium require matching imports; IDP and auction advice is unsupported.
 - **Ranking import is rejected:** choose the FantasyPros ECR or ROS export matching the connected league's standard, half-PPR, or PPR scoring. Team Manager season value rankings identify an ADP export explicitly. Choose Overall ROS ECR, or Overall Draft ECR until ROS is available. Overall ADP belongs in draft preparation, not season value rankings.
 - **No separate Real-Time ADP download:** the Overall ADP export already contains both `Sleeper` and `Real-Time` columns.
@@ -130,7 +132,7 @@ all three operations, and reports wall time and failure counts using a synthetic
 100 ms question / 300 ms refresh client. For comparison against master, extract
 its provider beside the current provider into an untracked temporary `.ts` file,
 pass that path as the script argument, then remove it. This isolates scheduling;
-it does not measure live Codex response latency. During a real news question,
+it does not measure live provider response latency. During a real news question,
 verify phase changes, switch context while queued, and inspect both diagnostic
 exports for metadata only. The API security smoke must cover the two new routes.
 

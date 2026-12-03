@@ -51,6 +51,10 @@ describe("Assistant settings", () => {
       codexServiceTier: "fast",
       codexWebSearch: false,
       codexTimeoutMs: 90000,
+      claudeBin: "claude",
+      claudeModel: "sonnet",
+      claudeWebSearch: true,
+      claudeTimeoutMs: 60000,
       automaticAiAudit: settings.automaticAiAudit,
       aiSetupAcknowledged: true,
     });

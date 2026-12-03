@@ -84,8 +84,12 @@ export const RankingImportRequestSchema = z.object({
 });
 export type RankingImportRequest = z.infer<typeof RankingImportRequestSchema>;
 
-export const AiProviderIdSchema = z.enum(["noop", "codex-app-server"]);
+export const AiProviderIdSchema = z.enum(["noop", "codex-app-server", "claude-code"]);
 export type AiProviderId = z.infer<typeof AiProviderIdSchema>;
+
+export function isLiveAiProvider(id: AiProviderId | null | undefined): boolean {
+  return id === "codex-app-server" || id === "claude-code";
+}
 export const AutomaticAiAuditModeSchema = z.enum(["off", "on_turn", "on_deck"]);
 export type AutomaticAiAuditMode = z.infer<typeof AutomaticAiAuditModeSchema>;
 
@@ -213,15 +217,26 @@ export const AiDraftDecisionSchema = z.object({
 });
 export type AiDraftDecision = z.infer<typeof AiDraftDecisionSchema>;
 
+function executableName(value: string): string | undefined {
+  return value.trim().split(/[\\/]/).pop()?.toLowerCase();
+}
+
 export function isCodexExecutableReference(value: string): boolean {
-  const executableName = value.trim().split(/[\\/]/).pop()?.toLowerCase();
-  return executableName === "codex" || executableName === "codex.exe" || executableName === "codex.cmd";
+  const name = executableName(value);
+  return name === "codex" || name === "codex.exe" || name === "codex.cmd";
+}
+
+export function isClaudeExecutableReference(value: string): boolean {
+  const name = executableName(value);
+  return name === "claude" || name === "claude.exe" || name === "claude.cmd";
 }
 
 export const DEFAULT_CODEX_MODEL = "gpt-5.6-terra";
 export const CODEX_EXECUTABLE_REFERENCE_MESSAGE = "Enter codex or a path ending in codex, codex.exe, or codex.cmd.";
 export const CodexServiceTierSchema = z.enum(["default", "fast"]);
 export type CodexServiceTier = z.infer<typeof CodexServiceTierSchema>;
+export const DEFAULT_CLAUDE_MODEL = "sonnet";
+export const CLAUDE_EXECUTABLE_REFERENCE_MESSAGE = "Enter claude or a path ending in claude, claude.exe, or claude.cmd.";
 
 export const AppSettingsSchema = z.object({
   aiProvider: AiProviderIdSchema.default("noop"),
@@ -232,10 +247,20 @@ export const AppSettingsSchema = z.object({
   codexServiceTier: CodexServiceTierSchema.default("fast"),
   codexWebSearch: z.boolean().default(true),
   codexTimeoutMs: z.number().int().min(5_000).max(300_000).default(60_000),
+  claudeBin: z.string().trim().min(1).max(4_096).refine(isClaudeExecutableReference, {
+    error: CLAUDE_EXECUTABLE_REFERENCE_MESSAGE,
+  }).default("claude"),
+  claudeModel: z.string().trim().min(1).default(DEFAULT_CLAUDE_MODEL),
+  claudeWebSearch: z.boolean().default(true),
+  claudeTimeoutMs: z.number().int().min(5_000).max(300_000).default(60_000),
   automaticAiAudit: AutomaticAiAuditModeSchema.default("off"),
   aiSetupAcknowledged: z.boolean().default(false),
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
+
+export function activeAiWebSearch(settings: { aiProvider: AiProviderId; codexWebSearch: boolean; claudeWebSearch: boolean }): boolean {
+  return settings.aiProvider === "claude-code" ? settings.claudeWebSearch : settings.codexWebSearch;
+}
 
 export const AppSettingsUpdateSchema = z.object({
   aiProvider: AppSettingsSchema.shape.aiProvider.unwrap().optional(),
@@ -244,6 +269,10 @@ export const AppSettingsUpdateSchema = z.object({
   codexServiceTier: AppSettingsSchema.shape.codexServiceTier.unwrap().optional(),
   codexWebSearch: AppSettingsSchema.shape.codexWebSearch.unwrap().optional(),
   codexTimeoutMs: AppSettingsSchema.shape.codexTimeoutMs.unwrap().optional(),
+  claudeBin: AppSettingsSchema.shape.claudeBin.unwrap().optional(),
+  claudeModel: AppSettingsSchema.shape.claudeModel.unwrap().optional(),
+  claudeWebSearch: AppSettingsSchema.shape.claudeWebSearch.unwrap().optional(),
+  claudeTimeoutMs: AppSettingsSchema.shape.claudeTimeoutMs.unwrap().optional(),
   automaticAiAudit: AppSettingsSchema.shape.automaticAiAudit.unwrap().optional(),
   aiSetupAcknowledged: AppSettingsSchema.shape.aiSetupAcknowledged.unwrap().optional(),
 } satisfies Record<keyof typeof AppSettingsSchema.shape, z.ZodOptional>);

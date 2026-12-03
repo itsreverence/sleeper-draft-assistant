@@ -22,7 +22,7 @@ for (let run = 0; run < 5; run++) {
     let closed = false;
     const client: CodexAppServerClient = {
       initialize: async () => {},
-      request: async <T>() => ({ thread: { id: "synthetic" } }) as T,
+      request: async <T>(method: string) => (method === "config/read" ? { config: { mcp_servers: {} } } : { thread: { id: "synthetic" } }) as T,
       runTurn: async (_id, prompt) => {
         const isStrategy = prompt.includes('"task": "draft_strategy"');
         order.push(isStrategy ? "strategy" : "question");

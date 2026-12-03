@@ -1,3 +1,4 @@
+import { isLiveAiProvider } from "@sleeper-draft-assistant/shared";
 import { countUnmadePicks } from "@sleeper-draft-assistant/shared/draft-timing";
 import type {
   AiProviderStatus,
@@ -105,8 +106,8 @@ export function shouldRequestAiDraftStrategy(
 ): boolean {
   if (
     state?.status === "complete" ||
-    providerStatus?.id !== "codex-app-server" ||
-    !providerStatus.configured
+    !isLiveAiProvider(providerStatus?.id) ||
+    !providerStatus?.configured
   ) {
     return false;
   }

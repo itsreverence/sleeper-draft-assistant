@@ -49,6 +49,8 @@ Before tagging any release, run a live check on a machine with a signed-in local
 3. Start the local API against a disposable data directory and random capability token, configure `codex-app-server`, and verify `/ai/status` reports `available`.
 4. Run a real Codex draft question, draft strategy call, and Team Manager question (including available-player search when changed), confirm diagnostics omit private paths and tokens, and confirm clean process shutdown.
 
+When a release changes the Claude Code adapter, its MCP server, or the shared provider runtime, also run `npx tsx scripts/verify-claude-isolation.mts` on a machine with a signed-in Claude Code CLI, then repeat steps 3 and 4 with `claude-code`.
+
 This check proves real Codex protocol behavior and live Sleeper compatibility on the tested host. It does not prove Windows installer behavior, Windows shell changes, or SmartScreen prompts.
 
 ### Real Windows smoke (platform and high-risk releases)

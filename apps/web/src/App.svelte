@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AiRequestProgress } from "./lib/api";
   import { onDestroy, onMount, tick, untrack, setContext } from "svelte";
-  import { draftStateRevision } from "@sleeper-draft-assistant/shared";
+  import { activeAiWebSearch, draftStateRevision } from "@sleeper-draft-assistant/shared";
 
   import TopBar from "./lib/components/TopBar.svelte";
   import SetupChecklist from "./lib/components/SetupChecklist.svelte";
@@ -500,23 +500,25 @@
     }
   }
 
+  function aiContextKey(settings: AppSettings | null): string | undefined {
+    return settings ? `${settings.aiProvider}:${activeAiWebSearch(settings)}` : undefined;
+  }
+
   async function saveSettings(settings: AppSettings): Promise<boolean> {
     const saveControl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     isSavingSettings = true;
     settingsError = "";
     try {
-      const priorWebSearch = appSettings?.codexWebSearch;
+      const priorContext = aiContextKey(appSettings);
       appSettings = await updateSettings(settings);
-      if (priorWebSearch !== appSettings.codexWebSearch) {
+      if (priorContext !== aiContextKey(appSettings)) {
         strategySession.reset();
         draftQuestionRequest = null;
         teamQuestionRequest = null;
       }
       const nextProviderStatus = await fetchAiStatus();
       aiProviderStatus = nextProviderStatus;
-      const codexReady = nextProviderStatus.id === "codex-app-server"
-        && isAiProviderAvailable(nextProviderStatus);
-      if (draftState && draftState.status !== "complete" && !codexReady) {
+      if (draftState && draftState.status !== "complete" && !isAssistantReady(nextProviderStatus)) {
         workspaceMode = "draft";
         emergencyBoardMode = false;
         draftPreparationOpen = true;
@@ -944,7 +946,7 @@
           rankingsAppliedAt: hasMatchedImport(payload.rankingImportSummary) ? (payload.rankingImportSummary?.appliedAt ?? null) : null,
           hasProjections: hasMatchedImport(payload.seasonProjectionImportSummary),
           hasAdp: hasMatchedImport(payload.adpImportSummary),
-          aiReady: aiProviderStatus?.id === "codex-app-server" && isAiProviderAvailable(aiProviderStatus),
+          aiReady: isAssistantReady(aiProviderStatus),
         },
       );
       emergencyBoardMode = false;
@@ -1838,9 +1840,9 @@
   }
 
   const conversationalProviderStatus = $derived(conversationalAiProviderStatus(aiProviderStatus));
-  const codexProviderReady = $derived.by(() =>
-    aiProviderStatus?.id === "codex-app-server" && isAiProviderAvailable(aiProviderStatus),
-  );
+  const assistantProviderReady = $derived(isAssistantReady(aiProviderStatus));
+  // Switching providers or toggling the active provider's web search starts fresh draft and team context.
+  const providerContextKey = $derived(aiContextKey(appSettings));
   const userTeam = $derived(getUserTeam(draftState));
   const picksUntilTurn = $derived(picksUntilUserTurn(draftState));
   const shouldRequestAiStrategy = $derived(
@@ -1861,7 +1863,7 @@
     rankingsStale,
     hasProjections: hasSeasonProjections,
     hasAdp: hasImportedAdp,
-    aiConfigured: codexProviderReady,
+    aiConfigured: assistantProviderReady,
   });
   const draftDataSignalCount = $derived(
     Number(hasImportedRankings) + Number(hasSeasonProjections) + Number(hasImportedAdp),
@@ -1960,11 +1962,11 @@
     },
     {
       label: "Assistant",
-      value: codexProviderReady ? "Ready" : "Required",
-      detail: codexProviderReady
-        ? "Runs on your local Codex CLI"
-        : "Set up your local Codex CLI before entering the draft room",
-      tone: codexProviderReady ? "ready" : isRealDraftActive ? "warning" : "neutral",
+      value: assistantProviderReady ? "Ready" : "Required",
+      detail: assistantProviderReady
+        ? `Runs on your local ${aiProviderStatus?.label ?? "Assistant"} CLI`
+        : "Set up Codex or Claude Code on this computer before entering the draft room",
+      tone: assistantProviderReady ? "ready" : isRealDraftActive ? "warning" : "neutral",
     },
   ]);
   const manageAvailable = $derived(Boolean(teamManagerState) && isRealDraftActive);
@@ -2055,7 +2057,7 @@
     }
     const target = {
       draftId: activeDraftIdentity,
-      contextKey: `${appSettings?.codexWebSearch}:${JSON.stringify(playerPreferences)}:${JSON.stringify(strategyInstructions)}`,
+      contextKey: `${providerContextKey}:${JSON.stringify(playerPreferences)}:${JSON.stringify(strategyInstructions)}`,
       revision: draftStateRevision(draftState),
       wanted: shouldRequestAiStrategy,
     };
@@ -2208,7 +2210,7 @@
   {#if connectExpanded}
     <div class="connect-editor" class:preconnect={isPreconnect || switchingDraft}>
       {#if isPreconnect && !switchingDraft}
-        <p class="home-line">Draft and lineup help for Sleeper. The app stores its data on this device; Assistant requests go through your Codex account.</p>
+        <p class="home-line">Draft and lineup help for Sleeper. The app stores its data on this device; Assistant requests go through your Codex or Claude Code account.</p>
       {/if}
       <ConnectPanel
         bind:usernameInput
@@ -2369,7 +2371,7 @@
                 mode={roomMode}
                 call={strategyCall}
                 view={shortlist}
-                aiEnabled={codexProviderReady}
+                aiEnabled={assistantProviderReady}
                 loading={strategySession.loading}
                 phase={strategySession.phase}
                 error={strategySession.error}
@@ -2400,7 +2402,7 @@
               {hasImportedAdp}
               showPlaceholderWarning={draftValuesIncomplete}
               {draftState}
-              draftIdentity={`${activeDraftIdentity}:${appSettings?.codexWebSearch}`}
+              draftIdentity={`${activeDraftIdentity}:${providerContextKey}`}
               {recommendation}
               placeholder={roomMode === "waiting" ? "Ask about this draft…" : "Ask about this pick…"}
             >
@@ -2471,7 +2473,7 @@
           />
           <TeamAskPanel
             bind:this={teamAskPanel}
-            contextKey={String(appSettings?.codexWebSearch)}
+            contextKey={String(providerContextKey)}
             teamState={teamManagerState}
             selectedSeason={teamPayloadSeason || null}
             selectedWeek={teamPayloadWeek || null}

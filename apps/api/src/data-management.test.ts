@@ -57,6 +57,10 @@ describe("local data management", () => {
       codexServiceTier: "fast",
       codexWebSearch: true,
       codexTimeoutMs: 60000,
+      claudeBin: "C:\\Users\\private\\bin\\claude.exe",
+      claudeModel: "sonnet",
+      claudeWebSearch: true,
+      claudeTimeoutMs: 60000,
       automaticAiAudit: "off",
       aiSetupAcknowledged: true,
     };
@@ -68,7 +72,19 @@ describe("local data management", () => {
     });
     const serialized = JSON.stringify(report);
 
-    expect(report.provider.serviceTier).toBe("fast");
+    expect(report.provider).toEqual({ id: "codex-app-server", model: "gpt-5.4", serviceTier: "fast", timeoutMs: 60000 });
+    const noopReport = buildRedactedSupportReport({
+      diagnostics: { ok: true, settings: { codexBinConfigured: true } },
+      database,
+      settings: { ...settings, aiProvider: "noop", codexTimeoutMs: 75000 },
+    });
+    expect(noopReport.provider).toEqual({ id: "noop", model: "gpt-5.4", serviceTier: "fast", timeoutMs: 75000 });
+    const claudeReport = buildRedactedSupportReport({
+      diagnostics: { ok: true, settings: { claudeBinConfigured: true } },
+      database,
+      settings: { ...settings, aiProvider: "claude-code", claudeModel: "opus", claudeTimeoutMs: 90000 },
+    });
+    expect(claudeReport.provider).toEqual({ id: "claude-code", model: "opus", timeoutMs: 90000 });
     expect(report.decisionHistory).toEqual([
       expect.objectContaining({
         trigger: "ai-question",
