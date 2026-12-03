@@ -145,11 +145,11 @@ agy's init event lists every built-in tool whatever the agent allows, so the app
 
 Strategy runs pass `--json-schema` with the same draft-07 decision schema as Claude Code. The structured result arrives through agy's `finish` step, which is why only strategy grants `finish`. The app validates `structured_output` and falls back to JSON in the response text.
 
-Conversations keep one process per draft or team scope and keep the two most recent, like Claude Code. Research runs from a separate empty workspace with no MCP config. The app removes each workspace after its process exits. The app capability token and a parent Antigravity session's `ANTIGRAVITY_*` connection variables are removed from the child environment.
+Conversations keep one process per draft or team scope and keep the two most recent, like Claude Code. Research runs from a separate empty workspace with no MCP config. The app removes each workspace after its process exits and runs a best-effort `agy conversations clean --yes <id>` for the UUID conversation IDs that session emitted. The app capability token and a parent Antigravity session's `ANTIGRAVITY_*` connection variables are removed from the child environment.
 
 These limits remain:
 
-- agy saves each conversation in its own local history. Run `agy conversations clean` to remove them.
+- agy writes each conversation to its local history while the session is open, and cleanup is best-effort after exit (so an abrupt crash or forced process kill can leave entries behind; run `agy conversations clean` to remove any remaining ones).
 - The app does not turn off agy's user-level hooks, plugins, or global rules. A plugin's MCP server is not in the deny list, so only the tool-step check stops a call to it.
 - The tool-step check reacts to agy's `ACTIVE` step event. The live check saw the kill land before the tool ran, but agy does not promise that order.
 

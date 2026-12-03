@@ -169,11 +169,14 @@ class AntigravityTurnError extends Error {
 
 type PendingTurn = { resolve(result: AntigravityTurnResult): void; reject(error: Error): void };
 
+const CONVERSATION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // One agy process speaking stream-json. The process opens with one init event
 // naming the app's agent, and every tool step must match the run's policy, or
 // the process dies.
 export class AntigravityStreamProcess {
   readonly exited: Promise<void>;
+  private readonly conversationIds = new Set<string>();
   private pending: PendingTurn | null = null;
   private failure: Error | null = null;
   private initVerified = false;
@@ -196,6 +199,12 @@ export class AntigravityStreamProcess {
   }
 
   isClosed(): boolean { return this.failure !== null; }
+
+  takeConversationIds(): string[] {
+    const ids = [...this.conversationIds];
+    this.conversationIds.clear();
+    return ids;
+  }
 
   send(prompt: string, endInput = false): Promise<AntigravityTurnResult> {
     if (this.failure) return Promise.reject(new AntigravityTurnError("startup", this.failure));
@@ -222,6 +231,9 @@ export class AntigravityStreamProcess {
     let event: Record<string, unknown> | undefined;
     try { event = asRecord(JSON.parse(line)); } catch { return; }
     if (!event) return;
+    if (typeof event.conversation_id === "string" && CONVERSATION_UUID.test(event.conversation_id)) {
+      this.conversationIds.add(event.conversation_id);
+    }
 
     if (event.event === "init") {
       if (asRecord(event.init)?.agent !== this.policy.agent) return this.fail(antigravityIsolationFailure());
@@ -361,7 +373,7 @@ export class AntigravityProvider implements AiProvider {
         return await this.sendTurn(session, turnPrompt(buildDraftStrategyPrompt(context), { skipNews: turn.skipNews, webSearch: this.webSearch }), turn, true);
       } finally {
         this.oneShotSessions.delete(session);
-        closeSession(session);
+        this.closeSession(session);
       }
     });
     const decision = result.value.structuredOutput === undefined
@@ -396,7 +408,7 @@ export class AntigravityProvider implements AiProvider {
     this.closed = true;
     this.queue.close();
     this.closeNewsLookups();
-    for (const session of [...this.sessions.values(), ...this.oneShotSessions]) closeSession(session);
+    for (const session of [...this.sessions.values(), ...this.oneShotSessions]) this.closeSession(session);
     this.sessions.clear();
     this.oneShotSessions.clear();
   }
@@ -446,7 +458,7 @@ export class AntigravityProvider implements AiProvider {
     let session = this.sessions.get(scope);
     if (session && (session.process.isClosed() || session.toolNames !== toolNamesKey(turn.tools))) {
       this.sessions.delete(scope);
-      closeSession(session);
+      this.closeSession(session);
       session = undefined;
     }
     const reused = Boolean(session);
@@ -456,13 +468,13 @@ export class AntigravityProvider implements AiProvider {
     for (const [oldScope, oldSession] of this.sessions) {
       if (this.sessions.size <= MAX_ANTIGRAVITY_CONVERSATIONS) break;
       this.sessions.delete(oldScope);
-      closeSession(oldSession);
+      this.closeSession(oldSession);
     }
     try {
       return await this.sendTurn(session, turnPrompt(buildPrompt(reused), { skipNews: turn.skipNews, webSearch: this.webSearch }), turn);
     } catch (error) {
       if (this.sessions.get(scope) === session) this.sessions.delete(scope);
-      closeSession(session);
+      this.closeSession(session);
       throw error;
     }
   }
@@ -534,7 +546,10 @@ export class AntigravityProvider implements AiProvider {
       this.cancelNewsLookups.delete(cancel);
       if (research) {
         research.close();
-        void research.exited.then(workspace.remove);
+        void research.exited.then(() => {
+          workspace.remove();
+          this.cleanConversations(research!.takeConversationIds());
+        });
       } else {
         workspace.remove();
       }
@@ -574,6 +589,34 @@ export class AntigravityProvider implements AiProvider {
     });
   }
 
+  // The workspace holds the token-bearing MCP config, so it goes once the
+  // process exits. Best-effort cleanup also removes the app's session from
+  // agy's local conversation history.
+  private closeSession(session: AntigravitySession): void {
+    session.process.close();
+    void session.tools.close();
+    void session.process.exited.then(() => {
+      session.workspace.remove();
+      this.cleanConversations(session.process.takeConversationIds());
+    });
+  }
+
+  private cleanConversations(ids: string[]): void {
+    if (!ids.length) return;
+    try {
+      const proc = this.spawnAntigravity(["conversations", "clean", "--yes", ...ids], tmpdir());
+      proc.stdin.on("error", () => undefined).end();
+      proc.stdout.resume();
+      proc.stderr.resume();
+      proc.once("error", () => undefined);
+      const timer = setTimeout(() => proc.kill(), 10_000);
+      timer.unref?.();
+      proc.once("close", () => clearTimeout(timer));
+    } catch {
+      // Best-effort cleanup never blocks shutdown or surfaces errors.
+    }
+  }
+
   private markAvailable(): void {
     this.availability = "available";
     this.availabilityDetail = `Using model ${this.model}.`;
@@ -589,14 +632,6 @@ export class AntigravityProvider implements AiProvider {
 
 function toolNamesKey(tools: AiTool[]): string {
   return tools.map((tool) => tool.definition.name).join(",");
-}
-
-// The workspace holds the token-bearing MCP config, so it goes once the process
-// has exited and no longer holds the directory open.
-function closeSession(session: AntigravitySession): void {
-  session.process.close();
-  void session.tools.close();
-  void session.process.exited.then(session.workspace.remove);
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

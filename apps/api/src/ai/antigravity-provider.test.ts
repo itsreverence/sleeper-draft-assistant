@@ -574,6 +574,22 @@ describe("Antigravity news research", () => {
     expect(research.killed).toBe(true);
     await vi.waitFor(() => expect(existsSync(path.dirname(research.cwd))).toBe(false));
   });
+
+  it("cleans valid UUID conversations from agy history on session exit and ignores non-UUID ids", async () => {
+    const uuid = "11111111-2222-3333-4444-555555555555";
+    const fake = fakeSpawn((proc) => {
+      proc.emitEvent({ event: "init", conversation_id: uuid, init: { model: proc.flag("--model"), cwd: proc.cwd, agent: proc.flag("--agent"), tools: INIT_TOOLS, permission_mode: "request-review" } });
+      proc.emitEvent({ event: "step_update", conversation_id: "--all", step_update: { step_type: "agent_response", state: "DONE", text_delta: "ok" } });
+      proc.reply("ok", { structured_output: validDecision(1) });
+    });
+    const provider = createProvider({ webSearch: false, spawnAntigravity: fake.spawnAntigravity });
+    await provider.strategizeDraft(buildDraftStrategyContext(createMockDraftState(0)), draftTools());
+    await vi.waitFor(() => expect(fake.processes.some((proc) => proc.args[0] === "conversations")).toBe(true));
+    const cleanProc = fake.processes.find((proc) => proc.args[0] === "conversations")!;
+    expect(cleanProc.args).toEqual(["conversations", "clean", "--yes", uuid]);
+    expect(cleanProc.stdinEnded).toBe(true);
+    cleanProc.exit(0);
+  });
 });
 
 describe("Antigravity launch resolution", () => {
