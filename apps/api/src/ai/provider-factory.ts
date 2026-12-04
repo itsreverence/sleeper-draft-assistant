@@ -39,6 +39,7 @@ export function createAiProvider(settings: AppSettings): AiProvider {
 export class AiProviderManager {
   private provider: AiProvider | null = null;
   private settingsKey = "";
+  private readonly retiringCleanups = new Set<Promise<void>>();
 
   constructor(
     private readonly factory: (settings: AppSettings) => AiProvider = createAiProvider,
@@ -47,7 +48,7 @@ export class AiProviderManager {
   get(settings: AppSettings): AiProvider {
     const settingsKey = providerSettingsKey(settings);
     if (!this.provider || settingsKey !== this.settingsKey) {
-      this.provider?.close?.();
+      this.closeProvider(this.provider);
       this.provider = this.factory(settings);
       this.settingsKey = settingsKey;
     }
@@ -55,9 +56,25 @@ export class AiProviderManager {
   }
 
   close(): void {
-    this.provider?.close?.();
+    this.closeProvider(this.provider);
     this.provider = null;
     this.settingsKey = "";
+  }
+
+  async drainCleanup(): Promise<void> {
+    const active = this.provider?.drainCleanup?.();
+    await Promise.allSettled([...this.retiringCleanups, ...(active ? [active] : [])]);
+  }
+
+  private closeProvider(provider: AiProvider | null): void {
+    if (!provider) return;
+    provider.close?.();
+    const cleanup = provider.drainCleanup?.();
+    if (!cleanup) return;
+    const tracked = cleanup.catch(() => undefined).finally(() => {
+      this.retiringCleanups.delete(tracked);
+    });
+    this.retiringCleanups.add(tracked);
   }
 
   timingDiagnostics() { return this.provider?.timingDiagnostics?.() ?? []; }

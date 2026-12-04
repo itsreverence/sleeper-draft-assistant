@@ -88,6 +88,7 @@ type PendingTurn = {
 // init event whose tools and MCP servers match the policy, or the process dies
 // before the model acts.
 export class ClaudeStreamProcess {
+  readonly exited: Promise<void>;
   private pending: PendingTurn | null = null;
   private failure: Error | null = null;
 
@@ -97,7 +98,10 @@ export class ClaudeStreamProcess {
     proc.stdin.on("error", () => undefined);
     proc.once("error", (error) => this.fail(error));
     // "close" follows the last stdout line, so a result written just before exit still lands.
-    proc.once("close", (code, signal) => this.fail(new Error(`Claude Code exited (${signal ?? code ?? "unknown"}).`)));
+    this.exited = new Promise((resolve) => proc.once("close", (code, signal) => {
+      this.fail(new Error(`Claude Code exited (${signal ?? code ?? "unknown"}).`));
+      resolve();
+    }));
   }
 
   isClosed(): boolean { return this.failure !== null; }
@@ -181,6 +185,7 @@ export class ClaudeCodeProvider implements AiProvider {
   private readonly sessions = new Map<string, ClaudeSession>();
   private readonly oneShotSessions = new Set<ClaudeSession>();
   private readonly cancelNewsLookups = new Set<() => void>();
+  private readonly pendingCleanups = new Set<Promise<void>>();
   private readonly recentTimings = timingHistory();
   private readonly recentNewsLookups = newsHistory();
   private closed = false;
@@ -229,7 +234,7 @@ export class ClaudeCodeProvider implements AiProvider {
         return await this.sendTurn(session, turnPrompt(buildDraftStrategyPrompt(context), { skipNews: turn.skipNews, webSearch: this.webSearch }), turn, true);
       } finally {
         this.oneShotSessions.delete(session);
-        closeSession(session);
+        this.closeSession(session);
       }
     });
     const decision = result.value.structuredOutput === undefined
@@ -264,9 +269,13 @@ export class ClaudeCodeProvider implements AiProvider {
     this.closed = true;
     this.queue.close();
     this.closeNewsLookups();
-    for (const session of [...this.sessions.values(), ...this.oneShotSessions]) closeSession(session);
+    for (const session of [...this.sessions.values(), ...this.oneShotSessions]) this.closeSession(session);
     this.sessions.clear();
     this.oneShotSessions.clear();
+  }
+
+  async drainCleanup(): Promise<void> {
+    await Promise.allSettled([...this.pendingCleanups]);
   }
 
   private schedule<T>(
@@ -314,7 +323,7 @@ export class ClaudeCodeProvider implements AiProvider {
     let session = this.sessions.get(scope);
     if (session && (session.process.isClosed() || session.toolNames !== toolNamesKey(turn.tools))) {
       this.sessions.delete(scope);
-      closeSession(session);
+      this.closeSession(session);
       session = undefined;
     }
     const reused = Boolean(session);
@@ -324,13 +333,13 @@ export class ClaudeCodeProvider implements AiProvider {
     for (const [oldScope, oldSession] of this.sessions) {
       if (this.sessions.size <= MAX_CLAUDE_CONVERSATIONS) break;
       this.sessions.delete(oldScope);
-      closeSession(oldSession);
+      this.closeSession(oldSession);
     }
     try {
       return await this.sendTurn(session, turnPrompt(buildPrompt(reused), { skipNews: turn.skipNews, webSearch: this.webSearch }), turn);
     } catch (error) {
       if (this.sessions.get(scope) === session) this.sessions.delete(scope);
-      closeSession(session);
+      this.closeSession(session);
       throw error;
     }
   }
@@ -342,6 +351,7 @@ export class ClaudeCodeProvider implements AiProvider {
       throw new AiRequestSupersededError();
     }
     try {
+      server.setTools(tools);
       const mcpConfigPath = server.writeConfigFile();
       const args = claudeRunArgs({
         model: this.model,
@@ -403,9 +413,31 @@ export class ClaudeCodeProvider implements AiProvider {
     } finally {
       clearTimeout(timer);
       this.cancelNewsLookups.delete(cancel);
-      research?.close();
-      config.remove();
+      if (research) {
+        research.close();
+        this.trackCleanup(research.exited.then(config.remove));
+      } else {
+        config.remove();
+      }
     }
+  }
+
+  // Claude Code runs with its temp config directory as cwd, so Windows holds a
+  // directory lock until the process exits. Stop the MCP server immediately and
+  // remove the temp directory after exit.
+  private closeSession(session: ClaudeSession): void {
+    session.process.close();
+    const serverClosed = session.tools.closeServer().catch(() => undefined);
+    this.trackCleanup(Promise.all([serverClosed, session.process.exited]).then(() => {
+      session.tools.removeConfigFiles();
+    }));
+  }
+
+  private trackCleanup(task: Promise<void>): void {
+    const tracked = task.catch(() => undefined).finally(() => {
+      this.pendingCleanups.delete(tracked);
+    });
+    this.pendingCleanups.add(tracked);
   }
 
   private closeNewsLookups() {
@@ -453,11 +485,6 @@ export class ClaudeCodeProvider implements AiProvider {
 
 function toolNamesKey(tools: AiTool[]): string {
   return tools.map((tool) => tool.definition.name).join(",");
-}
-
-function closeSession(session: ClaudeSession): void {
-  session.process.close();
-  void session.tools.close();
 }
 
 function defaultClaudeSpawn(claudeBin: string): ClaudeSpawn {

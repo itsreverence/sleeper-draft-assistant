@@ -323,6 +323,7 @@ export class AntigravityProvider implements AiProvider {
   private readonly sessions = new Map<string, AntigravitySession>();
   private readonly oneShotSessions = new Set<AntigravitySession>();
   private readonly cancelNewsLookups = new Set<() => void>();
+  private readonly pendingCleanups = new Set<Promise<void>>();
   private readonly recentTimings = timingHistory();
   private readonly recentNewsLookups = newsHistory();
   private closed = false;
@@ -411,6 +412,10 @@ export class AntigravityProvider implements AiProvider {
     for (const session of [...this.sessions.values(), ...this.oneShotSessions]) this.closeSession(session);
     this.sessions.clear();
     this.oneShotSessions.clear();
+  }
+
+  async drainCleanup(): Promise<void> {
+    await Promise.allSettled([...this.pendingCleanups]);
   }
 
   private schedule<T>(
@@ -546,10 +551,10 @@ export class AntigravityProvider implements AiProvider {
       this.cancelNewsLookups.delete(cancel);
       if (research) {
         research.close();
-        void research.exited.then(() => {
+        this.trackCleanup(research.exited.then(async () => {
           workspace.remove();
-          this.cleanConversations(research!.takeConversationIds());
-        });
+          await this.cleanConversations(research!.takeConversationIds());
+        }));
       } else {
         workspace.remove();
       }
@@ -594,27 +599,44 @@ export class AntigravityProvider implements AiProvider {
   // agy's local conversation history.
   private closeSession(session: AntigravitySession): void {
     session.process.close();
-    void session.tools.close();
-    void session.process.exited.then(() => {
+    const serverClosed = session.tools.closeServer().catch(() => undefined);
+    this.trackCleanup(Promise.all([serverClosed, session.process.exited]).then(async () => {
       session.workspace.remove();
-      this.cleanConversations(session.process.takeConversationIds());
+      await this.cleanConversations(session.process.takeConversationIds());
+    }));
+  }
+
+  private cleanConversations(ids: string[]): Promise<void> {
+    if (!ids.length) return Promise.resolve();
+    return new Promise((resolve) => {
+      try {
+        const proc = this.spawnAntigravity(["conversations", "clean", "--yes", ...ids], tmpdir());
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(() => { proc.kill(); finish(); }, 10_000);
+        timer.unref?.();
+        proc.stdin.on("error", () => undefined).end();
+        proc.stdout.resume();
+        proc.stderr.resume();
+        proc.once("error", finish);
+        proc.once("close", finish);
+      } catch {
+        // Best-effort cleanup never blocks shutdown or surfaces errors.
+        resolve();
+      }
     });
   }
 
-  private cleanConversations(ids: string[]): void {
-    if (!ids.length) return;
-    try {
-      const proc = this.spawnAntigravity(["conversations", "clean", "--yes", ...ids], tmpdir());
-      proc.stdin.on("error", () => undefined).end();
-      proc.stdout.resume();
-      proc.stderr.resume();
-      proc.once("error", () => undefined);
-      const timer = setTimeout(() => proc.kill(), 10_000);
-      timer.unref?.();
-      proc.once("close", () => clearTimeout(timer));
-    } catch {
-      // Best-effort cleanup never blocks shutdown or surfaces errors.
-    }
+  private trackCleanup(task: Promise<void>): void {
+    const tracked = task.catch(() => undefined).finally(() => {
+      this.pendingCleanups.delete(tracked);
+    });
+    this.pendingCleanups.add(tracked);
   }
 
   private markAvailable(): void {

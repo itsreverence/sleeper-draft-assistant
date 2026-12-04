@@ -264,9 +264,17 @@ function logRouteErrorMessage(context: string, error: unknown) {
 
 
 if (process.env.NODE_ENV !== "test") {
+  let shuttingDown = false;
   const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     aiProviderManager.close();
-    process.exit(0);
+    const timeout = setTimeout(() => process.exit(0), 5_000);
+    timeout.unref?.();
+    void aiProviderManager.drainCleanup().finally(() => {
+      clearTimeout(timeout);
+      process.exit(0);
+    });
   };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);

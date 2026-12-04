@@ -123,6 +123,15 @@ describe("LocalMcpToolServer", () => {
     await server.close();
   });
 
+  it("can stop the listener before removing config directories so Windows subprocesses can exit first", async () => {
+    await startWith([echoTool()]);
+    await server.closeServer();
+    expect(existsSync(configPath)).toBe(true);
+    await expect(fetch(server.url, { method: "POST", headers: { Authorization: auth }, body: "{}" })).rejects.toThrow();
+    server.removeConfigFiles();
+    expect(existsSync(configPath)).toBe(false);
+  });
+
   it("writes an empty private MCP config for isolated runs", () => {
     const file = writeMcpConfigFile({ mcpServers: {} });
     expect(JSON.parse(readFileSync(file.path, "utf8"))).toEqual({ mcpServers: {} });

@@ -28,7 +28,16 @@ export function writeMcpConfigFile(config: { mcpServers: Record<string, unknown>
   const directory = mkdtempSync(path.join(tmpdir(), "sda-claude-mcp-"));
   const filePath = path.join(directory, "mcp.json");
   writeFileSync(filePath, JSON.stringify(config), { mode: 0o600, flag: "wx" });
-  return { path: filePath, remove: () => rmSync(directory, { recursive: true, force: true }) };
+  return {
+    path: filePath,
+    remove: () => {
+      try {
+        rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        // A temp directory a lingering process still holds on Windows is left for the OS.
+      }
+    },
+  };
 }
 
 // Streamable HTTP MCP server for app-owned, read-only fantasy tools. It binds to
@@ -80,14 +89,22 @@ export class LocalMcpToolServer {
     writeFileSync(filePath, JSON.stringify(config), { mode: 0o600, flag: "wx" });
   }
 
-  async close(): Promise<void> {
+  removeConfigFiles(): void {
     for (const file of this.configFiles) file.remove();
     this.configFiles.clear();
+  }
+
+  async closeServer(): Promise<void> {
     this.tools.clear();
     if (!this.server.listening) return;
     const closed = new Promise<void>((resolve) => this.server.close(() => resolve()));
     this.server.closeAllConnections();
     await closed;
+  }
+
+  async close(): Promise<void> {
+    this.removeConfigFiles();
+    await this.closeServer();
   }
 
   private headers() {
