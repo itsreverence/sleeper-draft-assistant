@@ -347,6 +347,7 @@ describe("Claude Code conversations", () => {
     await expect(running).rejects.toThrow("superseded");
     await expect(queued).rejects.toThrow("superseded");
     expect(fake.processes[0]?.killed).toBe(true);
+    await provider.drainCleanup();
     expect(existsSync(configPath)).toBe(false);
   });
 });
@@ -371,6 +372,7 @@ describe("Claude Code draft strategy", () => {
     expect(schema.required).toContain("recommendedPlayerId");
     expect(proc.stdinEnded).toBe(true);
     expect(proc.killed).toBe(true);
+    await provider.drainCleanup();
     expect(existsSync(proc.flag("--mcp-config")!)).toBe(false);
     expect(provider.timingDiagnostics()).toEqual([expect.objectContaining({ kind: "draft_strategy" })]);
   });
@@ -447,6 +449,7 @@ describe("Claude Code news research", () => {
     expect(research.prompts[0]).not.toContain("Private question");
     expect(research.stdinEnded).toBe(true);
     expect(research.killed).toBe(true);
+    await provider.drainCleanup();
     expect(existsSync(research.flag("--mcp-config")!)).toBe(false);
     expect(result.answer).toContain("https://www.nfl.com/news/report");
     expect(phases).toEqual(["thinking", "news", "thinking"]);
@@ -481,7 +484,24 @@ describe("Claude Code news research", () => {
     provider.close();
     await expect(pending).rejects.toThrow("superseded");
     expect(research.killed).toBe(true);
+    await provider.drainCleanup();
     expect(existsSync(research.flag("--mcp-config")!)).toBe(false);
+  });
+
+  it("waits for the subprocess to exit before removing its cwd MCP directory", async () => {
+    let releaseExit: (() => void) | undefined;
+    const fake = fakeSpawn((proc) => {
+      proc.kill = () => { proc.killed = true; releaseExit = () => proc.exit(null, "SIGTERM"); return true; };
+      proc.init();
+      proc.reply("Structured", { structured_output: validDecision(1) });
+    });
+    const provider = createProvider({ webSearch: false, spawnClaude: fake.spawnClaude });
+    await provider.strategizeDraft(buildDraftStrategyContext(createMockDraftState(0)), draftTools());
+    const configPath = fake.processes[0]!.flag("--mcp-config")!;
+    expect(existsSync(configPath)).toBe(true);
+    releaseExit!();
+    await provider.drainCleanup();
+    expect(existsSync(configPath)).toBe(false);
   });
 });
 

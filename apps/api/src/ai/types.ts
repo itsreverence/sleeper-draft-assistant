@@ -240,6 +240,7 @@ export interface AiProvider {
   answerDraftQuestion(context: DraftQuestionContext, tools?: AiTool[], options?: AiRequestOptions): Promise<AiAnswer>;
   answerTeamQuestion(context: TeamAiContext, options?: AiRequestOptions): Promise<AiAnswer>;
   close?(): void;
+  drainCleanup?(): Promise<void>;
 }
 
 

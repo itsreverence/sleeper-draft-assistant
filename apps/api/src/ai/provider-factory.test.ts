@@ -103,4 +103,23 @@ describe("AiProviderManager", () => {
     expect(manager.get({ ...antigravity, aiProvider: "claude-code", antigravityModel: "other" })).toBe(claude);
     expect(factory).toHaveBeenCalledTimes(6);
   });
+
+  it("drains cleanup from closed providers on shutdown", async () => {
+    let finishCleanup: (() => void) | undefined;
+    const cleanup = new Promise<void>((resolve) => { finishCleanup = resolve; });
+    const manager = new AiProviderManager(() => ({
+      close: vi.fn(),
+      drainCleanup: () => cleanup,
+    }) as unknown as AiProvider);
+    manager.get(AppSettingsSchema.parse({ aiProvider: "antigravity" }));
+    manager.close();
+
+    let drained = false;
+    const drain = manager.drainCleanup().then(() => { drained = true; });
+    await Promise.resolve();
+    expect(drained).toBe(false);
+    finishCleanup!();
+    await drain;
+    expect(drained).toBe(true);
+  });
 });

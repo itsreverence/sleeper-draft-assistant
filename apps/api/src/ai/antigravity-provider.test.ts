@@ -575,7 +575,7 @@ describe("Antigravity news research", () => {
     await vi.waitFor(() => expect(existsSync(path.dirname(research.cwd))).toBe(false));
   });
 
-  it("cleans valid UUID conversations from agy history on session exit and ignores non-UUID ids", async () => {
+  it("cleans valid UUID conversations from agy history on session exit and awaits cleanup in drainCleanup", async () => {
     const uuid = "11111111-2222-3333-4444-555555555555";
     const fake = fakeSpawn((proc) => {
       proc.emitEvent({ event: "init", conversation_id: uuid, init: { model: proc.flag("--model"), cwd: proc.cwd, agent: proc.flag("--agent"), tools: INIT_TOOLS, permission_mode: "request-review" } });
@@ -588,7 +588,13 @@ describe("Antigravity news research", () => {
     const cleanProc = fake.processes.find((proc) => proc.args[0] === "conversations")!;
     expect(cleanProc.args).toEqual(["conversations", "clean", "--yes", uuid]);
     expect(cleanProc.stdinEnded).toBe(true);
+    let drained = false;
+    const drain = provider.drainCleanup().then(() => { drained = true; });
+    await Promise.resolve();
+    expect(drained).toBe(false);
     cleanProc.exit(0);
+    await drain;
+    expect(drained).toBe(true);
   });
 });
 
