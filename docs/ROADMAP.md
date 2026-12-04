@@ -2,7 +2,7 @@
 
 This is a direction document, not a promise or release schedule.
 
-## Current release (0.1.5)
+## Current release (0.2.0)
 
 - Sleeper account, league, and draft discovery
 - live/completed draft-state views
@@ -12,7 +12,7 @@ This is a direction document, not a promise or release schedule.
 - transparent draft evidence and weekly data confidence
 - AI-first roster, lineup, waiver, and post-draft planning grounded in separate raw evidence signals
 - compact roster, week, readiness, import, and activity views
-- local Codex app-server analysis for the core assistant workflow
+- local Codex app-server, Claude Code CLI, and Antigravity CLI providers for the core assistant workflow, each with fail-closed tool and MCP isolation
 - local SQLite persistence and Electron packaging
 - redacted support reports and in-app controls for clearing local data
 - explicit format compatibility warnings for custom scoring, TE premium, IDP, and auction leagues
