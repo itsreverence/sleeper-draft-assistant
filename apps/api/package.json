@@ -13,7 +13,7 @@
     "@hono/node-server": "^2.1.11",
     "@sleeper-draft-assistant/engine": "0.2.0",
     "@sleeper-draft-assistant/shared": "0.2.0",
-    "hono": "4.13.23",
+    "hono": "4.13.26",
     "sql.js": "^1.14.1",
     "zod": "^4.6.7"
   },
